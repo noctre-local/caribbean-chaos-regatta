@@ -9,6 +9,8 @@ import { enhanceMaterials } from './boatFactory.js';
 const std = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...opts });
 const SIREN_PINK = new THREE.Color(0xff4fa3);
 const SIREN_CYAN = new THREE.Color(0x35e0ff);
+const _faunaTarget = new THREE.Vector3();
+const _faunaDelta = new THREE.Vector3();
 
 export class World {
   constructor(scene) {
@@ -27,6 +29,16 @@ export class World {
     this.krakenEvent = null;
     this._krakenTimer = rand(38, 52);
     this.invader = null;
+    this.dolphins = [];
+    this.gulls = [];
+    this.faunaArmed = false;
+    this.gullCryEvent = false;
+    this.onSplash = null;
+    this._dolphinMode = 'away';
+    this._dolphinTimer = rand(8, 16);
+    this._escortTimer = 0;
+    this._dolphinLeaving = false;
+    this._gullCryTimer = rand(5, 11);
 
     // Rochers
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
@@ -187,6 +199,7 @@ export class World {
     this.invader = { mesh: this._buildInvader(), collected: false };
     this.group.add(this.invader.mesh);
 
+    this._buildFauna();
     this._buildFinish();
     this._loadDecors();
     this.reset(0);
@@ -458,6 +471,259 @@ export class World {
       });
     });
     return g;
+  }
+
+  // ---------- Faune marine procédurale légère : dauphins + mouettes ----------
+  _makeDolphin() {
+    const g = new THREE.Group();
+    const topMat = std(0x8fb3cc, { roughness: 0.5, metalness: 0.25 });
+    const bellyMat = std(0xe8f1f4, { roughness: 0.6 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), topMat);
+    body.scale.set(0.85, 0.78, 2.1);
+    g.add(body);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), bellyMat);
+    belly.scale.set(0.72, 0.62, 1.8);
+    belly.position.set(0, -0.14, 0.18);
+    g.add(belly);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.75, 8), topMat);
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, -0.06, 1.45);
+    g.add(beak);
+    const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.75, 4), topMat);
+    dorsal.scale.set(0.35, 1, 1.3);
+    dorsal.position.set(0, 0.52, -0.25);
+    dorsal.rotation.x = -0.35;
+    g.add(dorsal);
+    for (const s of [-1, 1]) {
+      const flipper = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.7, 4), topMat);
+      flipper.scale.set(1, 1, 0.4);
+      flipper.position.set(s * 0.5, -0.25, 0.55);
+      flipper.rotation.z = s * -2.0;
+      g.add(flipper);
+    }
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(0, 0.05, -1.05);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.15, 4), topMat);
+    tail.rotation.x = -Math.PI / 2;
+    tail.scale.set(1.5, 1, 0.3);
+    tail.position.z = -0.5;
+    tailPivot.add(tail);
+    g.add(tailPivot);
+    g.userData.tail = tailPivot;
+    return g;
+  }
+
+  _makeGull() {
+    const g = new THREE.Group();
+    const white = std(0xf7f9fa, { roughness: 0.9 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), white);
+    body.scale.set(0.8, 0.7, 1.7);
+    g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), white);
+    head.position.set(0, 0.18, 0.55);
+    g.add(head);
+    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.42, 6), std(0xffb703, { emissive: 0x664400, emissiveIntensity: 0.4 }));
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 0.14, 0.82);
+    g.add(beak);
+    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.5), white);
+    tail.position.set(0, 0.02, -0.62);
+    g.add(tail);
+    const wings = [];
+    for (const s of [-1, 1]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(s * 0.18, 0.22, 0.1);
+      const wingMat = std(0xf7f9fa, { roughness: 0.9 });
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, 0.55), wingMat);
+      wing.position.x = s * 0.85;
+      pivot.add(wing);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.5), std(0x3a3f44, { roughness: 0.9 }));
+      tip.position.x = s * 1.85;
+      pivot.add(tip);
+      g.add(pivot);
+      wings.push({ pivot, side: s });
+    }
+    g.userData.wings = wings;
+    return g;
+  }
+
+  _buildFauna() {
+    for (let i = 0; i < 3; i++) {
+      const m = this._makeDolphin();
+      m.visible = false;
+      this.group.add(m);
+      this.dolphins.push({
+        mesh: m,
+        side: i === 1 ? -1 : 1,
+        dist: rand(7, 11),
+        longOff: rand(-8, 2) + i * 3,
+        jumpT: i * 0.33,
+        jumpDur: rand(1.4, 2),
+        phase: rand(0, Math.PI * 2),
+        tail: m.userData.tail
+      });
+    }
+    for (let i = 0; i < 10; i++) {
+      const m = this._makeGull();
+      this.group.add(m);
+      this.gulls.push({
+        mesh: m,
+        wings: m.userData.wings,
+        mode: i % 2 ? 'follow' : 'island',
+        side: i % 2 ? 1 : -1,
+        angle: rand(0, Math.PI * 2),
+        radius: rand(12, 24),
+        height: rand(13, 22),
+        speed: rand(0.25, 0.45) * (Math.random() < 0.5 ? -1 : 1),
+        phase: rand(0, Math.PI * 2),
+        switchTimer: rand(10, 24),
+        island: null,
+        prevPos: new THREE.Vector3(),
+        yaw: 0
+      });
+    }
+  }
+
+  _nearestIsland(x, z, maxDist = 260) {
+    let best = null;
+    let bestD = maxDist * maxDist;
+    for (const isl of this.islands) {
+      const dx = isl.mesh.position.x - x;
+      const dz = isl.mesh.position.z - z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < bestD) { bestD = d2; best = isl; }
+    }
+    return best;
+  }
+
+  _updateFauna(dt, t, playerPos, amp, stormy, playerYaw, playerSpeedKn, turboOn) {
+    const fwdX = Math.sin(playerYaw);
+    const fwdZ = -Math.cos(playerYaw);
+    const rightX = Math.cos(playerYaw);
+    const rightZ = Math.sin(playerYaw);
+
+    // --- Dauphins : escorte dès que le bateau file (> 18 nœuds ou Turbo) ---
+    if (this.faunaArmed) {
+      if (this._dolphinMode === 'away' && !this._dolphinLeaving) {
+        if (playerSpeedKn > 18 || turboOn) {
+          this._dolphinTimer -= dt;
+          if (this._dolphinTimer <= 0) {
+            this._dolphinMode = 'escort';
+            this._dolphinLeaving = false;
+            this._escortTimer = rand(24, 38);
+            for (const d of this.dolphins) {
+              d.mesh.visible = true;
+              d.mesh.position.set(
+                playerPos.x + rightX * d.side * d.dist + fwdX * d.longOff,
+                waveHeight(playerPos.x, playerPos.z, t, amp) - 0.5,
+                playerPos.z + rightZ * d.side * d.dist + fwdZ * d.longOff
+              );
+            }
+          }
+        }
+      } else if (this._dolphinMode === 'escort') {
+        this._escortTimer -= dt;
+        if (this._escortTimer <= 0) this._dolphinLeaving = true;
+        let hiddenCount = 0;
+        for (const d of this.dolphins) {
+          const m = d.mesh;
+          const tx = playerPos.x + rightX * d.side * d.dist + fwdX * d.longOff;
+          const tz = playerPos.z + rightZ * d.side * d.dist + fwdZ * d.longOff;
+          const k = Math.min(1, dt * 2.2);
+          const prevX = m.position.x;
+          const prevZ = m.position.z;
+          m.position.x += (tx - m.position.x) * k;
+          m.position.z += (tz - m.position.z) * k;
+          const wh = waveHeight(m.position.x, m.position.z, t, amp);
+          if (this._dolphinLeaving) {
+            m.position.y -= dt * 3.5;
+            if (m.position.y < wh - 3.5) {
+              m.visible = false;
+              hiddenCount++;
+            }
+          } else {
+            d.jumpT += dt / d.jumpDur;
+            if (d.jumpT >= 1) {
+              d.jumpT -= 1;
+              if (this.onSplash) this.onSplash(m.position.x, wh + 0.3, m.position.z);
+            }
+            const arc = Math.sin(d.jumpT * Math.PI);
+            m.position.y = wh - 0.5 + arc * 2.7;
+            m.rotation.x = -Math.cos(d.jumpT * Math.PI) * 0.75;
+          }
+          const vx = m.position.x - prevX;
+          const vz = m.position.z - prevZ;
+          if (Math.hypot(vx, vz) > 0.001) m.rotation.y = Math.PI - playerYaw + Math.sin(t * 0.7 + d.phase) * 0.08;
+          m.rotation.z = Math.sin(t * 1.3 + d.phase) * 0.12;
+          if (d.tail) d.tail.rotation.x = Math.sin(t * 6 + d.phase) * 0.35;
+        }
+        if (this._dolphinLeaving && hiddenCount >= this.dolphins.length) {
+          this._dolphinMode = 'away';
+          this._dolphinLeaving = false;
+          this._dolphinTimer = rand(22, 45);
+        }
+      }
+    }
+
+    // --- Mouettes : cercles au-dessus des îles ou sillage du bateau à mi-hauteur ---
+    for (const gull of this.gulls) {
+      gull.switchTimer -= dt;
+      if (gull.switchTimer <= 0) {
+        gull.switchTimer = rand(12, 26);
+        gull.mode = gull.mode === 'follow' ? 'island' : 'follow';
+        if (gull.mode === 'island') gull.island = this._nearestIsland(playerPos.x, playerPos.z);
+      }
+      if (gull.mode === 'island' && !gull.island) gull.island = this._nearestIsland(playerPos.x, playerPos.z);
+
+      const target = _faunaTarget;
+      if (gull.mode === 'island' && gull.island) {
+        gull.angle += dt * gull.speed;
+        target.set(
+          gull.island.mesh.position.x + Math.cos(gull.angle) * gull.radius,
+          gull.height + Math.sin(t * 0.7 + gull.phase) * 1.5,
+          gull.island.mesh.position.z + Math.sin(gull.angle) * gull.radius
+        );
+      } else {
+        target.set(
+          playerPos.x - fwdX * 12 + rightX * gull.side * 9,
+          9 + Math.sin(t * 0.9 + gull.phase) * 1.5,
+          playerPos.z - fwdZ * 12 + rightZ * gull.side * 9
+        );
+      }
+      const pos = gull.mesh.position;
+      _faunaDelta.copy(target).sub(pos);
+      const dist = _faunaDelta.length();
+      if (dist > 0.01) {
+        const step = Math.min(dist, 14 * dt);
+        pos.addScaledVector(_faunaDelta.normalize(), step);
+      }
+      if (dt > 0) {
+        const vx = (pos.x - gull.prevPos.x) / dt;
+        const vz = (pos.z - gull.prevPos.z) / dt;
+        if (Math.hypot(vx, vz) > 0.5) {
+          const targetYaw = Math.atan2(vx, vz);
+          let dy = targetYaw - gull.yaw;
+          while (dy > Math.PI) dy -= Math.PI * 2;
+          while (dy < -Math.PI) dy += Math.PI * 2;
+          gull.yaw += dy * Math.min(1, dt * 3);
+        }
+      }
+      gull.prevPos.copy(pos);
+      gull.mesh.rotation.y = gull.yaw;
+      // Battement alterne avec des phases de plané (enveloppe lente), banque dans les virages
+      const gate = Math.max(0, Math.sin(t * 0.45 + gull.phase));
+      const flap = Math.sin(t * 9 + gull.phase) * 0.65 * gate * gate + 0.07;
+      for (const w of gull.wings) w.pivot.rotation.z = w.side * flap;
+    }
+
+    // Cris de mouettes lointains, hors tempête
+    if (this.faunaArmed && !stormy) {
+      this._gullCryTimer -= dt;
+      if (this._gullCryTimer <= 0) {
+        this.gullCryEvent = true;
+        this._gullCryTimer = rand(6, 16);
+      }
+    }
   }
 
   // Kraken procédural de secours : tête + yeux lumineux + tentacules ondulantes
@@ -741,7 +1007,7 @@ export class World {
     return spots.slice(0, 24).map((s) => ({ x: s.x, z: s.z, radius: s.radius, strength: s.strength }));
   }
 
-  update(dt, t, playerPos, amp, stormy = false, playerYaw = 0, shielded = false) {
+  update(dt, t, playerPos, amp, stormy = false, playerYaw = 0, shielded = false, playerSpeedKn = 0, turboOn = false) {
     const recycleZ = playerPos.z + 95;
 
     for (const rock of this.rocks) {
@@ -916,6 +1182,7 @@ export class World {
       }
     }
 
+    this._updateFauna(dt, t, playerPos, amp, stormy, playerYaw, playerSpeedKn, turboOn);
     this._updateFinish(dt, t);
 
     for (const buoy of this.buoys) {

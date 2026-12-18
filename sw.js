@@ -1,5 +1,5 @@
 /* CARIBBEAN CHAOS REGATTA — Service Worker */
-const CACHE = 'ccr-v13';
+const CACHE = 'ccr-v14';
 const ASSETS = [
   './',
   './index.html',
@@ -28,6 +28,7 @@ const ASSETS = [
   './assets/audio/music3.mp3',
   './assets/audio/music4.mp3',
   './assets/audio/ocean.mp3',
+  './assets/audio/foghorn.mp3',
   './src/main.js',
   './src/config.js',
   './src/weather.js',

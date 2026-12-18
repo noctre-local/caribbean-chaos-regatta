@@ -97,6 +97,7 @@ sky.onFlash = () => { if (audio.ctx) audio.thunder(); vibrate(45); };
 const wake = createWakeMesh();
 scene.add(wake);
 const splash = new SplashParticles(scene);
+world.onSplash = (x, y, z) => splash.spawn(x, y, z, Math.sin(player.yaw), -Math.cos(player.yaw), 5, 0.8);
 const minigame = new InvadersMinigame($('invadersCanvas'), audio, $('invadersScore'));
 
 // Halo lumineux Turbo Rhum sous la coque (Boost : déjaugeage) — dégradé radial doux
@@ -406,7 +407,9 @@ function startGame() {
   cdTimer = 3.0;
   cdLast = 4;
   world.krakenArmed = true;
+  world.faunaArmed = true;
   world._krakenTimer = new URLSearchParams(window.location.search).has('kraken') ? 1.2 : 38 + Math.random() * 14;
+  if (new URLSearchParams(window.location.search).has('fauna')) world._dolphinTimer = 0.01; // raccourci de test faune
   $('welcomeScreen').classList.add('hidden');
   $('gameOverScreen').classList.add('hidden');
   $('pauseScreen').classList.add('hidden');
@@ -418,6 +421,7 @@ function startGame() {
 function backToMenu() {
   state = 'menu';
   world.krakenArmed = false;
+  world.faunaArmed = false;
   world.hideKraken();
   resetRun();
   $('gameOverScreen').classList.add('hidden');
@@ -482,6 +486,7 @@ function gameOver(cause) {
   state = 'gameover';
   sinking = 0;
   document.body.classList.remove('playing');
+  world.faunaArmed = false;
   audio.kraken();
   if (cause === 'kraken') world.showKrakenGameOver(player.group.position.x, player.group.position.z, player.yaw);
   if (stats.score > best.score) best.score = stats.score;
@@ -769,6 +774,7 @@ function updatePlaying(dt, t) {
   if (controls.consumeHorn()) {
     audio.horn();
     hazards.useHorn(now);
+    shake = Math.max(shake, 0.7); // souffle de la corne : tremblement caméra ~0,4 s
     hud.popup('📣 Corne de brume !', 'cyan');
   }
 
@@ -1124,7 +1130,7 @@ function fixedTick(h, t) {
   else if (state === 'gameover') updateWreck(h, t);
   world.difficulty = difficultyLevel();
   if (state !== 'invaders') {
-    world.update(h, t, player.group.position, waveAmp, skyParams.sky === 'storm', player.yaw, turboActive || hazards.sirenShielded(t));
+    world.update(h, t, player.group.position, waveAmp, skyParams.sky === 'storm', player.yaw, turboActive || hazards.sirenShielded(t), player.speed * 1.94, turboActive);
   }
 }
 function animate() {
@@ -1215,6 +1221,10 @@ function animate() {
     // Haubans sifflants (gréés) / craquements de bambou (tiki) + grondement Turbo
     audio.setRigging(player.speed / cfg().maxSpeed, currentWindNorm, selectedBoatId, dt);
     audio.setTurbo(state === 'playing' && turboActive, player.speed / cfg().maxSpeed);
+    if (world.gullCryEvent) {
+      world.gullCryEvent = false;
+      if (state === 'playing') audio.gullCry();
+    }
   }
   composer.render();
 }

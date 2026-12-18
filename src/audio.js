@@ -134,7 +134,31 @@ export class AudioEngine {
     src.start(t0);
   }
 
-  horn() { // Corne de brume : deux tons graves harmoniques, longs et puissants.
+  // Corne de brume : vrai enregistrement (assets/audio/foghorn.mp3) routé dans le bus SFX
+  // avec gain puissant ; anti-superposition (pas de redémarrage tant qu'elle sonne) ;
+  // repli sur la synthèse historique si le fichier est absent/en erreur.
+  horn() {
+    if (!this.ensure()) { this._synthHorn(); return; }
+    try {
+      if (!this._fogEl) {
+        this._fogEl = new Audio('assets/audio/foghorn.mp3');
+        this._fogEl.volume = 1;
+        const src = this.ctx.createMediaElementSource(this._fogEl);
+        const fogGain = this.ctx.createGain();
+        fogGain.gain.value = 1.8;
+        src.connect(fogGain).connect(this.sfxGain);
+        this._fogEl.addEventListener('error', () => { this._fogFailed = true; }, { once: true });
+      }
+      if (this._fogFailed) { this._synthHorn(); return; }
+      if (!this._fogEl.paused && !this._fogEl.ended) return; // déjà en train de sonner : pas de superposition
+      this._fogEl.currentTime = 0;
+      this._fogEl.play().catch(() => { this._synthHorn(); });
+    } catch (e) {
+      this._synthHorn();
+    }
+  }
+
+  _synthHorn() {
     this._tone(110, 0.9, 'sawtooth', 0.28);
     this._tone(165, 0.9, 'sawtooth', 0.18);
     this._tone(55, 0.9, 'sine', 0.3);
@@ -552,6 +576,15 @@ export class AudioEngine {
 
   invaderLose() {
     [392, 330, 262, 196].forEach((f, i) => this._tone(f, 0.2, 'square', 0.16, null, i * 0.12));
+  }
+
+  // Cri de mouette lointain : chirps descendants rauques, très en retrait dans le mix
+  gullCry() {
+    for (let i = 0; i < 3; i++) {
+      const f = 1350 - i * 120;
+      this._tone(f, 0.16, 'sawtooth', 0.045, f * 0.7, i * 0.18);
+      this._noise(0.14, 0.04, 2000, i * 0.18);
+    }
   }
 
   // Claquement sec de la voile qui faseye (passage face au vent)
