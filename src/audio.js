@@ -24,6 +24,15 @@ export class AudioEngine {
       'assets/audio/music4.mp3'
     ];
     this.trackIndex = -1;
+    this.sfxGain = null;
+    const _loadVol = (key, def) => {
+      try {
+        const v = parseFloat(localStorage.getItem(key));
+        return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : def;
+      } catch (e) { return def; }
+    };
+    this.musicLevel = _loadVol('ccr_vol_music', 0.85);
+    this.sfxLevel = _loadVol('ccr_vol_sfx', 0.45);
     this.rigGain = null;
     this.rigFilter = null;
     this.rigOsc = null;
@@ -43,6 +52,12 @@ export class AudioEngine {
         this.ctx = new AC();
         this.master = this.ctx.createGain();
         this.master.gain.value = this.muted ? 0 : 0.5;
+        // Bus SFX (vagues, voiles, turbo…) : gain par défaut 0,45, réglable dans la Pause.
+        // La musique (éléments HTMLAudio) passe hors graphe WebAudio : elle n'est donc
+        // jamais écrasée par le compresseur des basses synthétisées.
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.gain.value = this.sfxLevel;
+        this.sfxGain.connect(this.master);
         // Compresseur limiteur : évite toute saturation quand tous les sons jouent ensemble
         const comp = this.ctx.createDynamicsCompressor();
         comp.threshold.value = -18;
@@ -63,9 +78,27 @@ export class AudioEngine {
   setMuted(muted) {
     this.muted = muted;
     if (this.master && this.ctx) this.master.gain.setValueAtTime(muted ? 0 : 0.5, this.ctx.currentTime);
-    if (this.music) this.music.volume = muted ? 0 : 0.35;
-    if (this.musicB) this.musicB.volume = muted ? 0 : 0.35;
-    if (this.ocean) this.ocean.volume = muted ? 0 : 0.5;
+    if (this.music) this.music.volume = muted ? 0 : this.musicLevel;
+    if (this.musicB) this.musicB.volume = muted ? 0 : this.musicLevel;
+    if (this.ocean) this.ocean.volume = muted ? 0 : this.sfxLevel;
+  }
+
+  setMusicVolume(v) {
+    this.musicLevel = Math.max(0, Math.min(1, v));
+    try { localStorage.setItem('ccr_vol_music', String(this.musicLevel)); } catch (e) { /* ignore */ }
+    for (const el of [this.music, this.musicB]) {
+      if (el) {
+        clearInterval(el._fadeTimer);
+        el.volume = this.muted ? 0 : this.musicLevel;
+      }
+    }
+  }
+
+  setSfxVolume(v) {
+    this.sfxLevel = Math.max(0, Math.min(1, v));
+    try { localStorage.setItem('ccr_vol_sfx', String(this.sfxLevel)); } catch (e) { /* ignore */ }
+    if (this.sfxGain && this.ctx) this.sfxGain.gain.setTargetAtTime(this.sfxLevel, this.ctx.currentTime, 0.1);
+    if (this.ocean) this.ocean.volume = this.muted ? 0 : this.sfxLevel;
   }
 
   _tone(freq, dur, type = 'sine', vol = 0.4, slideTo = null, delay = 0) {
@@ -79,7 +112,7 @@ export class AudioEngine {
     gain.gain.setValueAtTime(0, t0);
     gain.gain.linearRampToValueAtTime(vol, t0 + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-    osc.connect(gain).connect(this.master);
+    osc.connect(gain).connect(this.sfxGain);
     osc.start(t0); osc.stop(t0 + dur + 0.05);
   }
 
@@ -97,7 +130,7 @@ export class AudioEngine {
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(vol, t0);
     gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
-    src.connect(filter).connect(gain).connect(this.master);
+    src.connect(filter).connect(gain).connect(this.sfxGain);
     src.start(t0);
   }
 
@@ -191,7 +224,7 @@ export class AudioEngine {
     this.waterFilter.Q.value = 0.5;
     this.waterGain = this.ctx.createGain();
     this.waterGain.gain.value = 0;
-    src.connect(this.waterFilter).connect(this.waterGain).connect(this.master);
+    src.connect(this.waterFilter).connect(this.waterGain).connect(this.sfxGain);
     src.start();
   }
 
@@ -221,7 +254,7 @@ export class AudioEngine {
     this.swellFilter.Q.value = 0.4;
     this.swellGain = this.ctx.createGain();
     this.swellGain.gain.value = 0;
-    deep.connect(this.swellFilter).connect(this.swellGain).connect(this.master);
+    deep.connect(this.swellFilter).connect(this.swellGain).connect(this.sfxGain);
     deep.start();
     // Couche écume : bruit rose -> passe-bande chuintant
     const hiss = this.ctx.createBufferSource();
@@ -233,7 +266,7 @@ export class AudioEngine {
     this.hissFilter.Q.value = 0.6;
     this.hissGain = this.ctx.createGain();
     this.hissGain.gain.value = 0;
-    hiss.connect(this.hissFilter).connect(this.hissGain).connect(this.master);
+    hiss.connect(this.hissFilter).connect(this.hissGain).connect(this.sfxGain);
     hiss.start();
     // LFO lents désynchronisés branchés sur les AudioParams (gain + fréquences)
     const lfo1 = this.ctx.createOscillator();
@@ -323,7 +356,7 @@ export class AudioEngine {
     into.src = this.tracks[this.trackIndex];
     into.volume = 0;
     into.play().catch(() => {});
-    this._fadeTo(into, this.muted ? 0 : 0.35, 1.5);
+    this._fadeTo(into, this.muted ? 0 : this.musicLevel, 1.5);
     this._fadeTo(out, 0, 1.5);
     setTimeout(() => { try { out.pause(); } catch (e) { /* déjà arrêté */ } }, 1600);
   }
@@ -332,7 +365,7 @@ export class AudioEngine {
     if (this.trackIndex < 0) this.trackIndex = this._pickNextTrack();
     const el = this.musicActive;
     el.src = this.tracks[this.trackIndex];
-    el.volume = this.muted ? 0 : 0.35;
+    el.volume = this.muted ? 0 : this.musicLevel;
     el.play().catch(() => { /* fichier absent : silence, le jeu continue */ });
   }
 
@@ -364,7 +397,7 @@ export class AudioEngine {
     if (this.oceanFailed) return;
     this.ocean = new Audio('assets/audio/ocean.mp3');
     this.ocean.loop = true;
-    this.ocean.volume = 0.5;
+    this.ocean.volume = this.sfxLevel;
     this.ocean.addEventListener('error', () => { this.oceanFailed = true; }, { once: true });
     this.ocean.play().catch(() => { this.oceanFailed = true; });
   }
@@ -400,14 +433,14 @@ export class AudioEngine {
     this.rigFilter.Q.value = 9;
     this.rigGain = this.ctx.createGain();
     this.rigGain.gain.value = 0;
-    src.connect(this.rigFilter).connect(this.rigGain).connect(this.master);
+    src.connect(this.rigFilter).connect(this.rigGain).connect(this.sfxGain);
     src.start();
     this.rigOsc = this.ctx.createOscillator();
     this.rigOsc.type = 'sawtooth';
     this.rigOsc.frequency.value = 160;
     this.rigOscGain = this.ctx.createGain();
     this.rigOscGain.gain.value = 0;
-    this.rigOsc.connect(this.rigOscGain).connect(this.master);
+    this.rigOsc.connect(this.rigOscGain).connect(this.sfxGain);
     this.rigOsc.start();
   }
 
@@ -450,10 +483,10 @@ export class AudioEngine {
     fb.gain.value = 0.35;
     const wet = this.ctx.createGain();
     wet.gain.value = 0.45;
-    input.connect(this.master);
+    input.connect(this.sfxGain);
     input.connect(delay);
     delay.connect(fb).connect(delay);
-    delay.connect(wet).connect(this.master);
+    delay.connect(wet).connect(this.sfxGain);
     this._echoIn = input;
     return input;
   }
@@ -474,7 +507,7 @@ export class AudioEngine {
     g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
     osc.connect(g);
     osc2.connect(g2).connect(g);
-    g.connect(this.master);
+    g.connect(this.sfxGain);
     g.connect(this._ensureEcho());
     osc.start(t0);
     osc2.start(t0);
@@ -517,14 +550,14 @@ export class AudioEngine {
     this.turboOsc.frequency.value = 52;
     this.turboGain = this.ctx.createGain();
     this.turboGain.gain.value = 0;
-    this.turboOsc.connect(this.turboGain).connect(this.master);
+    this.turboOsc.connect(this.turboGain).connect(this.sfxGain);
     this.turboOsc.start();
     this.turboSub = this.ctx.createOscillator();
     this.turboSub.type = 'sine';
     this.turboSub.frequency.value = 34;
     this.turboSubGain = this.ctx.createGain();
     this.turboSubGain.gain.value = 0;
-    this.turboSub.connect(this.turboSubGain).connect(this.master);
+    this.turboSub.connect(this.turboSubGain).connect(this.sfxGain);
     this.turboSub.start();
   }
 

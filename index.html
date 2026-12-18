@@ -155,9 +155,10 @@
 
       <div class="sectionLabel">Ambiance météo</div>
       <div id="ambianceRow">
-        <button class="amb-btn selected" type="button" data-amb="real">🌦 Météo Réelle Trinidad</button>
+        <button class="amb-btn" type="button" data-amb="real">🌦 Météo Réelle Trinidad</button>
         <button class="amb-btn" type="button" data-amb="golden">🌅 Golden Hour</button>
         <button class="amb-btn" type="button" data-amb="storm">⛈ Tempête Électrique</button>
+        <button class="amb-btn selected" type="button" data-amb="cycle">🔄 Cycle Dynamique</button>
       </div>
       <div id="welcomeWeather" class="badge center">🌦 Météo réelle de Trinidad : chargement…</div>
 
@@ -204,6 +205,8 @@
         <button class="amb-btn quality-btn" type="button" data-quality="eco">Éco</button>
       </div>
       <div id="fpsVal" class="tinyHint"></div>
+      <div class="volRow"><label for="volMusic">🎵 Volume Musique <span id="volMusicVal">85%</span></label><input id="volMusic" type="range" min="0" max="100" value="85"></div>
+      <div class="volRow"><label for="volSfx">🌊 Volume Mer &amp; Effets <span id="volSfxVal">45%</span></label><input id="volSfx" type="range" min="0" max="100" value="45"></div>
       <button id="btnResume" class="btnPlay small" type="button">▶ Reprendre</button>
       <button id="btnRestart" class="btnInstall" type="button">↻ Recommencer</button>
       <button id="btnPauseMenu" class="btnInstall" type="button">🏠 Menu principal</button>

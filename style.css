@@ -106,6 +106,9 @@ body.compass-crazy #compassNeedle { color: #ff9f1a; }
 .victoryTitle { margin: 0 0 8px; font-size: clamp(28px, 6vw, 48px); font-weight: 900; color: #ffd23e; text-shadow: 0 3px 0 #7a4d00, 0 8px 22px rgba(0,0,0,.5); }
 .victoryQuote { margin: 0; font-size: clamp(17px, 3.2vw, 24px); font-weight: 900; color: #7fe7ff; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
 #qualityRow { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.volRow { margin: 12px auto 0; max-width: 320px; text-align: left; }
+.volRow label { display: block; font-size: 13px; font-weight: 800; margin-bottom: 4px; }
+.volRow input[type="range"] { width: 100%; accent-color: #ffb703; cursor: pointer; }
 #trimSlider { -webkit-appearance: none; appearance: none; height: 10px; border-radius: 999px; background: #2b3f52; outline: none; }
 #trimSlider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #ffd23e; border: 2px solid #fff; cursor: pointer; }
 #trimSlider::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: #ffd23e; border: 2px solid #fff; cursor: pointer; }

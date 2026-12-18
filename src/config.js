@@ -52,7 +52,8 @@ export const BOATS = {
 export const AMBIANCE_LABELS = {
   real: '🌦 Météo Réelle Trinidad',
   golden: '🌅 Golden Hour',
-  storm: '⛈ Tempête Électrique'
+  storm: '⛈ Tempête Électrique',
+  cycle: '🔄 Cycle Dynamique'
 };
 
 // Ondes de Gerstner partagées : le shader GPU (sea.js) est généré depuis ces paramètres

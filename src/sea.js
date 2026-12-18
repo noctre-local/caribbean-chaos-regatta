@@ -5,9 +5,13 @@
 import * as THREE from 'three';
 import { WAVES, waveHeight } from './config.js';
 
+const _tmpSeaColor = new THREE.Color();
+
 const PRESETS = {
   day:    { deep: 0x064e63, shallow: 0x19b8a6, sun: 0xfff3d6, horizon: 0xbfeef2, fog: 0xbfeef2 },
+  dawn:   { deep: 0x0a4a66, shallow: 0x2bb3a3, sun: 0xffe3b3, horizon: 0xffd9a8, fog: 0xf2cf9e },
   golden: { deep: 0x062f4a, shallow: 0x12a5a0, sun: 0xffb36b, horizon: 0xffb36b, fog: 0xf2a65e },
+  night:  { deep: 0x04141f, shallow: 0x17a398, sun: 0x9fd8ff, horizon: 0x0e3a4a, fog: 0x0a2e3e },
   rain:   { deep: 0x123e4d, shallow: 0x3d8b96, sun: 0xcfd8dc, horizon: 0xa9c6d4, fog: 0xa9c6d4 },
   storm:  { deep: 0x0a2233, shallow: 0x1d5f73, sun: 0x9db4cc, horizon: 0x425b73, fog: 0x425b73 }
 };
@@ -44,6 +48,7 @@ export class Sea {
       uFogColor: { value: new THREE.Color(0xf2a65e) },
       uFogNear: { value: 70 },
       uFogFar: { value: 245 },
+      uGlow: { value: 0 },
       uFoamSpots: { value: this.foamSpots }
     };
 
@@ -75,6 +80,7 @@ export class Sea {
     const fragmentShader = `
       uniform float uTime;
       uniform float uAmp;
+      uniform float uGlow;
       uniform vec3 uDeepColor;
       uniform vec3 uShallowColor;
       uniform vec3 uSunColor;
@@ -135,6 +141,10 @@ export class Sea {
         foam = clamp(foam, 0.0, 1.0);
         col = mix(col, vec3(0.97, 0.99, 1.0), foam * 0.85);
 
+        // Bioluminescence nocturne : scintillements planctoniques sur les crêtes
+        float sparkle = step(0.9965, hash(floor(vWorldPos.xz * 1.7) + vec2(floor(uTime * 1.5) * 17.0)));
+        col += vec3(0.35, 1.0, 0.85) * sparkle * uGlow * (0.4 + 0.6 * elev);
+
         // Brume d'horizon
         float fogF = smoothstep(uFogNear, uFogFar, dist);
         col = mix(col, uFogColor, fogF);
@@ -159,6 +169,21 @@ export class Sea {
     this.uniforms.uSunColor.value.setHex(p.sun);
     this.uniforms.uHorizonColor.value.setHex(p.horizon);
     this.uniforms.uFogColor.value.setHex(p.fog);
+    this.uniforms.uGlow.value = mode === 'night' ? 1 : mode === 'storm' ? 0.15 : 0;
+  }
+
+  // Interpolation fluide des couleurs entre deux ambiances (Cycle Dynamique)
+  setBlend(modeA, modeB, k) {
+    const pa = PRESETS[modeA] || PRESETS.golden;
+    const pb = PRESETS[modeB] || PRESETS.golden;
+    const lc = (h1, h2, out) => out.setHex(h1).lerp(_tmpSeaColor.setHex(h2), k);
+    lc(pa.deep, pb.deep, this.uniforms.uDeepColor.value);
+    lc(pa.shallow, pb.shallow, this.uniforms.uShallowColor.value);
+    lc(pa.sun, pb.sun, this.uniforms.uSunColor.value);
+    lc(pa.horizon, pb.horizon, this.uniforms.uHorizonColor.value);
+    lc(pa.fog, pb.fog, this.uniforms.uFogColor.value);
+    const glow = (m) => (m === 'night' ? 1 : m === 'storm' ? 0.15 : 0);
+    this.uniforms.uGlow.value = glow(modeA) + (glow(modeB) - glow(modeA)) * k;
   }
 
   setSunDirection(dir) {

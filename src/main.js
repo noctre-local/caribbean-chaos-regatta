@@ -121,7 +121,7 @@ scene.add(halo);
 let state = 'menu'; // menu | playing | gameover
 let selectedBoatId = 'pearl';
 let selectionSeq = 0;
-let ambianceMode = 'real'; // défaut : météo réelle de Trinidad
+let ambianceMode = 'cycle'; // défaut : cycle dynamique jour/nuit (2 min)
 let weatherData = null;
 let weatherTried = false;
 let skyParams = effectiveSky(ambianceMode, null);
@@ -253,16 +253,60 @@ document.querySelectorAll('.boat-card').forEach((card) => {
 });
 
 // ---------- Ambiances & météo ----------
-function applyAmbiance() {
-  skyParams = effectiveSky(ambianceMode, weatherData);
-  sky.setMode(skyParams.sky, skyParams.rain);
-  sea.setMode(skyParams.sky);
+const BLOOM_BY_SKY = { golden: 0.38, day: 0.28, dawn: 0.3, night: 0.55, rain: 0.35, storm: 0.5 };
+const EXPO_BY_SKY = { golden: 1.05, day: 1.02, dawn: 1.05, night: 0.95, rain: 0.98, storm: 0.98 };
+const RAIN_BY_MODE = { dawn: 0, golden: 0, day: 0, night: 0, rain: 0.6, storm: 1 };
+const MODE_AMP = { dawn: 0.95, golden: 1.05, day: 1, night: 1.15, rain: 1.2, storm: 1.55 };
+// Cycle Dynamique 2 min : Matin -> Golden Hour -> Nuit Étoilée -> Grain (~20 s) -> aube...
+const CYCLE_KEYS = [
+  { t: 0, mode: 'dawn' }, { t: 30, mode: 'dawn' },
+  { t: 42, mode: 'golden' }, { t: 62, mode: 'golden' },
+  { t: 74, mode: 'night' }, { t: 88, mode: 'night' },
+  { t: 95, mode: 'storm' }, { t: 103, mode: 'storm' },
+  { t: 112, mode: 'dawn' }, { t: 120, mode: 'dawn' }
+];
+const CYCLE_OFFSET = parseFloat(new URLSearchParams(window.location.search).get('cycleT') || '0') || 0;
+function cycleBlend(t) {
+  const ct = ((t % 120) + 120) % 120;
+  for (let i = 0; i < CYCLE_KEYS.length - 1; i++) {
+    const a = CYCLE_KEYS[i], b = CYCLE_KEYS[i + 1];
+    if (ct >= a.t && ct < b.t) return { a: a.mode, b: b.mode, k: b.t > a.t ? (ct - a.t) / (b.t - a.t) : 0 };
+  }
+  return { a: 'dawn', b: 'dawn', k: 0 };
+}
+function updateCycleAmbiance(t) {
+  const { a, b, k } = cycleBlend(t + CYCLE_OFFSET);
+  const rainA = RAIN_BY_MODE[a] ?? 0;
+  const rainB = RAIN_BY_MODE[b] ?? 0;
+  const rain = rainA + (rainB - rainA) * k;
+  sky.setBlend(a, rainA, b, rainB, k);
+  sea.setBlend(a, b, k);
+  const base = effectiveSky('real', weatherData);
+  const ampA = MODE_AMP[a] ?? 1;
+  const ampB = MODE_AMP[b] ?? 1;
+  skyParams = {
+    sky: k < 0.5 ? a : b,
+    rain,
+    waveAmp: base.waveAmp * (ampA + (ampB - ampA) * k),
+    lightning: a === 'storm' || b === 'storm'
+  };
   waveAmpTarget = skyParams.waveAmp;
-  const BLOOM_BY_SKY = { golden: 0.38, day: 0.28, rain: 0.35, storm: 0.5 };
-  const EXPO_BY_SKY = { golden: 1.05, day: 1.02, rain: 0.98, storm: 0.98 };
-  bloomPass.strength = BLOOM_BY_SKY[skyParams.sky] ?? 0.4;
-  renderer.toneMappingExposure = EXPO_BY_SKY[skyParams.sky] ?? 1.05;
-  const modeTxt = ambianceMode === 'real' ? '' : ' · ambiance manuelle';
+  bloomPass.strength = (BLOOM_BY_SKY[a] ?? 0.4) + ((BLOOM_BY_SKY[b] ?? 0.4) - (BLOOM_BY_SKY[a] ?? 0.4)) * k;
+  renderer.toneMappingExposure = (EXPO_BY_SKY[a] ?? 1.05) + ((EXPO_BY_SKY[b] ?? 1.05) - (EXPO_BY_SKY[a] ?? 1.05)) * k;
+}
+
+function applyAmbiance() {
+  if (ambianceMode === 'cycle') {
+    updateCycleAmbiance(clock.elapsedTime);
+  } else {
+    skyParams = effectiveSky(ambianceMode, weatherData);
+    sky.setMode(skyParams.sky, skyParams.rain);
+    sea.setMode(skyParams.sky);
+    waveAmpTarget = skyParams.waveAmp;
+    bloomPass.strength = BLOOM_BY_SKY[skyParams.sky] ?? 0.4;
+    renderer.toneMappingExposure = EXPO_BY_SKY[skyParams.sky] ?? 1.05;
+  }
+  const modeTxt = (ambianceMode === 'real' || ambianceMode === 'cycle') ? '' : ' · ambiance manuelle';
   const badge = weatherData
     ? weatherBadgeText(weatherData)
     : (weatherTried ? weatherBadgeText(null) : '🌦 Météo Trinidad : chargement…');
@@ -404,6 +448,25 @@ $('btnNext').addEventListener('click', () => {
   audio.ensure();
   audio.nextTrack();
 });
+
+// Curseurs de volume (Pause) : musique au premier plan, mer/effets en support — persistés en localStorage
+const volMusicEl = $('volMusic');
+const volSfxEl = $('volSfx');
+if (volMusicEl) {
+  volMusicEl.addEventListener('input', () => {
+    audio.setMusicVolume(volMusicEl.value / 100);
+    const lbl = $('volMusicVal');
+    if (lbl) lbl.textContent = volMusicEl.value + '%';
+  });
+}
+if (volSfxEl) {
+  volSfxEl.addEventListener('input', () => {
+    audio.setSfxVolume(volSfxEl.value / 100);
+    const lbl = $('volSfxVal');
+    if (lbl) lbl.textContent = volSfxEl.value + '%';
+  });
+}
+hud.syncVolumes(audio.musicLevel, audio.sfxLevel);
 
 // Vues caméra commutables : touche C ou bouton 🎥 du HUD
 function cycleCamera() {
@@ -1010,6 +1073,7 @@ function animate() {
   // Vent du moment : alizés + variation lente, forcé par la distance (difficulté) + force réelle
   currentWindYaw = -2.35 + Math.sin(t * 0.013) * 0.35 + difficultyLevel() * Math.sin(t * 0.007 + 1.7) * 0.9;
   currentWindNorm = weatherData ? clamp(weatherData.windKmh / 24, 0.2, 1.8) : (ambianceMode === 'storm' ? 1.3 : 0.7);
+  if (ambianceMode === 'cycle') updateCycleAmbiance(t);
   const lightningAmt = sky.update(dt, player.group.position, currentWindYaw, currentWindNorm);
   sea.setSunDirection(_sunDir.copy(sky.sun.position).sub(player.group.position).normalize());
   flashEl.style.opacity = lightningAmt > 0.03 ? (lightningAmt * 0.55).toFixed(2) : '0';

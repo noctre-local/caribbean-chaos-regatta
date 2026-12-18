@@ -1,13 +1,30 @@
 // Ciel dynamique : dôme dégradé, soleil, nuages low-poly, pluie et éclairs.
 import * as THREE from 'three';
-import { rand } from './config.js';
+import { rand, lerp } from './config.js';
 
 const PRESETS = {
   day:    { top: 0x2f9be8, horizon: 0xbfeef2, fog: 0xbfeef2, sun: 0xffffff, sunI: 2.4, hemiI: 0.9, cloud: 0xffffff },
+  dawn:   { top: 0x5f9fd8, horizon: 0xffd9a8, fog: 0xf2cf9e, sun: 0xffe3b3, sunI: 2.0, hemiI: 0.85, cloud: 0xfff0dd },
   golden: { top: 0x5a4a9e, horizon: 0xffb36b, fog: 0xf2a65e, sun: 0xffb36b, sunI: 2.2, hemiI: 0.65, cloud: 0xffd9b0 },
+  night:  { top: 0x060b26, horizon: 0x0e3a4a, fog: 0x0a2e3e, sun: 0x9fd8ff, sunI: 0.55, hemiI: 0.35, cloud: 0x22344d },
   rain:   { top: 0x7d9db3, horizon: 0xc3d9e2, fog: 0xa9c6d4, sun: 0xe8f0f2, sunI: 1.35, hemiI: 1.0, cloud: 0xa9bfce },
   storm:  { top: 0x24384c, horizon: 0x55708a, fog: 0x425b73, sun: 0x9db4cc, sunI: 0.85, hemiI: 0.7, cloud: 0x3d5266 }
 };
+const SUN_POS = {
+  golden: new THREE.Vector3(-300, 55, -430),
+  day: new THREE.Vector3(180, 260, -380),
+  dawn: new THREE.Vector3(260, 80, -420),
+  night: new THREE.Vector3(-140, 220, -420),
+  rain: new THREE.Vector3(160, 180, -420),
+  storm: new THREE.Vector3(160, 180, -420)
+};
+const SUN_GLOW = { golden: 0.85, day: 0.8, dawn: 0.9, night: 0.35, rain: 0.4, storm: 0.55 };
+const SUN_DIR = {
+  golden: [-0.55, 0.16, -0.82], day: [0.35, 0.72, -0.58], dawn: [0.55, 0.18, -0.8],
+  night: [-0.3, 0.5, -0.8], rain: [0.3, 0.45, -0.75], storm: [0.25, 0.3, -0.85]
+};
+const _tmpColor = new THREE.Color();
+const _tmpVec = new THREE.Vector3();
 
 export class Sky {
   constructor(scene) {
@@ -62,6 +79,23 @@ export class Sky {
     );
     this.sunMesh.position.set(-320, 90, -430);
     this.group.add(this.sunMesh);
+
+    // Étoiles du dôme (visibles en mode Nuit / Cycle nocturne)
+    const starCount = 800;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      let vx = rand(-1, 1), vy = rand(0.05, 1), vz = rand(-1, 1);
+      const vl = Math.hypot(vx, vy, vz) || 1;
+      starPos[i * 3] = (vx / vl) * 620;
+      starPos[i * 3 + 1] = (vy / vl) * 620;
+      starPos[i * 3 + 2] = (vz / vl) * 620;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    this.starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false });
+    const stars = new THREE.Points(starGeo, this.starMat);
+    stars.frustumCulled = false;
+    this.group.add(stars);
 
     // Nuages 3D éclairés par le soleil (matériau standard), dérivant dans le vent
     this.cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, transparent: true, opacity: 0.95, emissive: 0x333333 });
@@ -130,22 +164,53 @@ export class Sky {
     this.cloudMat.emissiveIntensity = 0.28;
     this.rainMat.opacity = rain * 0.75;
     // Halo solaire dans le dôme + soleil HDR pour le bloom
-    const SUN_CFG = {
-      golden: [[-0.55, 0.16, -0.82], 0.85],
-      day: [[0.35, 0.72, -0.58], 0.8],
-      rain: [[0.3, 0.45, -0.75], 0.4],
-      storm: [[0.25, 0.3, -0.85], 0.55]
-    };
-    const sc = SUN_CFG[mode] || SUN_CFG.golden;
-    this.domeUniforms.uSunDir.value.set(sc[0][0], sc[0][1], sc[0][2]).normalize();
+    const sc = SUN_DIR[mode] || SUN_DIR.golden;
+    this.domeUniforms.uSunDir.value.set(sc[0], sc[1], sc[2]).normalize();
     this.domeUniforms.uSunColor.value.setHex(p.sun);
-    this.domeUniforms.uSunGlow.value = sc[1];
+    this.domeUniforms.uSunGlow.value = SUN_GLOW[mode] ?? 0.5;
     this.sunMesh.material.color.setHex(p.sun).multiplyScalar(mode === 'golden' ? 1.35 : 1.1);
     this.sunMesh.visible = mode !== 'storm';
-    if (mode === 'golden') this.sunMesh.position.set(-300, 55, -430);
-    else if (mode === 'day') this.sunMesh.position.set(180, 260, -380);
-    else this.sunMesh.position.set(160, 180, -420);
+    this.sunMesh.position.copy(SUN_POS[mode] || SUN_POS.golden);
     this.sun.position.copy(this.sunMesh.position).multiplyScalar(0.3);
+    if (this.starMat) this.starMat.opacity = mode === 'night' ? 0.95 : 0;
+  }
+
+  // Interpolation fluide entre deux ambiances (Cycle Dynamique) : couleurs, soleil, pluie
+  setBlend(modeA, rainA, modeB, rainB, k) {
+    const pa = PRESETS[modeA] || PRESETS.golden;
+    const pb = PRESETS[modeB] || PRESETS.golden;
+    this.mode = k < 0.5 ? modeA : modeB;
+    this.rainIntensity = rainA + (rainB - rainA) * k;
+    const lc = (h1, h2, out) => out.setHex(h1).lerp(_tmpColor.setHex(h2), k);
+    lc(pa.top, pb.top, this.domeUniforms.topColor.value);
+    lc(pa.horizon, pb.horizon, this.domeUniforms.horizonColor.value);
+    if (this.scene.fog) lc(pa.fog, pb.fog, this.scene.fog.color);
+    lc(pa.sun, pb.sun, this.sun.color);
+    this.sunI = lerp(pa.sunI, pb.sunI, k);
+    this.hemiI = lerp(pa.hemiI, pb.hemiI, k);
+    this.sun.intensity = this.sunI;
+    this.hemi.intensity = this.hemiI;
+    lc(pa.cloud, pb.cloud, this.cloudMat.color);
+    this.cloudMat.emissive.copy(this.cloudMat.color);
+    this.cloudMat.emissiveIntensity = 0.28;
+    this.rainMat.opacity = this.rainIntensity * 0.75;
+    const da = SUN_DIR[modeA] || SUN_DIR.golden;
+    const db = SUN_DIR[modeB] || SUN_DIR.golden;
+    this.domeUniforms.uSunDir.value.set(
+      lerp(da[0], db[0], k), lerp(da[1], db[1], k), lerp(da[2], db[2], k)
+    ).normalize();
+    this.domeUniforms.uSunColor.value.copy(this.sun.color);
+    this.domeUniforms.uSunGlow.value = lerp(SUN_GLOW[modeA] ?? 0.5, SUN_GLOW[modeB] ?? 0.5, k);
+    const hdrA = modeA === 'golden' ? 1.35 : 1.1;
+    const hdrB = modeB === 'golden' ? 1.35 : 1.1;
+    this.sunMesh.material.color.copy(this.sun.color).multiplyScalar(lerp(hdrA, hdrB, k));
+    this.sunMesh.visible = this.mode !== 'storm';
+    this.sunMesh.position.lerpVectors(SUN_POS[modeA] || SUN_POS.golden, SUN_POS[modeB] || SUN_POS.golden, k);
+    this.sun.position.copy(this.sunMesh.position).multiplyScalar(0.3);
+    if (this.starMat) {
+      const nightW = (modeA === 'night' ? 1 - k : 0) + (modeB === 'night' ? k : 0);
+      this.starMat.opacity = nightW * 0.95;
+    }
   }
 
   update(dt, playerPos, windYaw = 0, windSpeedNorm = 0.5) {

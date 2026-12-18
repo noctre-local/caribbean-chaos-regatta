@@ -18,6 +18,10 @@ export class Hud {
     this.finishVal = $('finishVal');
     this.finishBarFill = $('finishBarFill');
     this.trimSlider = $('trimSlider');
+    this.volMusic = $('volMusic');
+    this.volMusicVal = $('volMusicVal');
+    this.volSfx = $('volSfx');
+    this.volSfxVal = $('volSfxVal');
     this.radar = $('radar');
     this.rctx = this.radar ? this.radar.getContext('2d') : null;
     this.bannerEl = $('banner'); this.bannerTitle = $('bannerTitle'); this.bannerSub = $('bannerSub');
@@ -240,6 +244,14 @@ export class Hud {
       ctx.beginPath(); ctx.arc(C, C, R - 3, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.restore();
+  }
+
+  // Positionne les sliders de volume de la Pause (valeurs persistées lues par audio.js)
+  syncVolumes(musicLevel, sfxLevel) {
+    if (this.volMusic) this.volMusic.value = String(Math.round(musicLevel * 100));
+    if (this.volMusicVal) this.volMusicVal.textContent = Math.round(musicLevel * 100) + '%';
+    if (this.volSfx) this.volSfx.value = String(Math.round(sfxLevel * 100));
+    if (this.volSfxVal) this.volSfxVal.textContent = Math.round(sfxLevel * 100) + '%';
   }
 
   banner(title, sub = '', ms = 2600, info = false) {

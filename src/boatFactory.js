@@ -465,6 +465,12 @@ export function setRimLight(mode, time = 0) {
     const k = (Math.sin(time * 0.7) + 1) / 2;
     _rimColor.value.lerpColors(_rimCyan, _rimMagenta, k);
     _rimIntensity.value = 0.3;
+  } else if (mode === 'dawn') {
+    _rimColor.value.setHex(0xffc98a);
+    _rimIntensity.value = 0.3;
+  } else if (mode === 'night') {
+    _rimColor.value.setHex(0x18e0c8);
+    _rimIntensity.value = 0.38;
   } else if (mode === 'rain') {
     _rimColor.value.setHex(0x18c8ff);
     _rimIntensity.value = 0.22;
