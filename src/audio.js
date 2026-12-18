@@ -578,9 +578,32 @@ export class AudioEngine {
     [392, 330, 262, 196].forEach((f, i) => this._tone(f, 0.2, 'square', 0.16, null, i * 0.12));
   }
 
-  // Cri de mouette : chirps descendants rauques, bien audibles au-dessus du sillage
-  // (volume indépendant relevé : le bus SFX à 0,45 et le master à 0,5 atténuent tout)
+  // Cri de mouette : vrai enregistrement (assets/audio/dammafra-seagulls-435999.mp3)
+  // routé dans le bus SFX avec gain relevé, départ à un offset aléatoire de l'enregistrement,
+  // anti-superposition ; repli sur la synthèse si le fichier est absent/en erreur.
   gullCry() {
+    if (!this.ensure()) { this._synthGull(); return; }
+    try {
+      if (!this._gullEl) {
+        this._gullEl = new Audio('assets/audio/dammafra-seagulls-435999.mp3');
+        this._gullEl.volume = 1;
+        const src = this.ctx.createMediaElementSource(this._gullEl);
+        const gullGain = this.ctx.createGain();
+        gullGain.gain.value = 1.6;
+        src.connect(gullGain).connect(this.sfxGain);
+        this._gullEl.addEventListener('error', () => { this._gullFailed = true; }, { once: true });
+      }
+      if (this._gullFailed) { this._synthGull(); return; }
+      if (!this._gullEl.paused && !this._gullEl.ended) return; // déjà en train de crier
+      const dur = this._gullEl.duration;
+      this._gullEl.currentTime = Number.isFinite(dur) && dur > 10 ? Math.random() * (dur - 8) : 0;
+      this._gullEl.play().catch(() => { this._synthGull(); });
+    } catch (e) {
+      this._synthGull();
+    }
+  }
+
+  _synthGull() {
     for (let i = 0; i < 3; i++) {
       const f = 1500 - i * 140;
       this._tone(f, 0.2, 'sawtooth', 0.32, f * 0.62, i * 0.22);
