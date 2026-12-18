@@ -38,7 +38,7 @@ export class World {
     this._dolphinTimer = rand(8, 16);
     this._escortTimer = 0;
     this._dolphinLeaving = false;
-    this._gullCryTimer = rand(5, 11);
+    this._gullCryTimer = rand(3, 7);
 
     // Rochers
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
@@ -721,7 +721,7 @@ export class World {
       this._gullCryTimer -= dt;
       if (this._gullCryTimer <= 0) {
         this.gullCryEvent = true;
-        this._gullCryTimer = rand(6, 16);
+        this._gullCryTimer = rand(4, 10);
       }
     }
   }

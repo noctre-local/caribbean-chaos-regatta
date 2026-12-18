@@ -578,12 +578,14 @@ export class AudioEngine {
     [392, 330, 262, 196].forEach((f, i) => this._tone(f, 0.2, 'square', 0.16, null, i * 0.12));
   }
 
-  // Cri de mouette lointain : chirps descendants rauques, très en retrait dans le mix
+  // Cri de mouette : chirps descendants rauques, bien audibles au-dessus du sillage
+  // (volume indépendant relevé : le bus SFX à 0,45 et le master à 0,5 atténuent tout)
   gullCry() {
     for (let i = 0; i < 3; i++) {
-      const f = 1350 - i * 120;
-      this._tone(f, 0.16, 'sawtooth', 0.045, f * 0.7, i * 0.18);
-      this._noise(0.14, 0.04, 2000, i * 0.18);
+      const f = 1500 - i * 140;
+      this._tone(f, 0.2, 'sawtooth', 0.32, f * 0.62, i * 0.22);
+      this._tone(f * 1.98, 0.18, 'sine', 0.12, f * 1.3, i * 0.22);
+      this._noise(0.16, 0.18, 2400, i * 0.22);
     }
   }
 
