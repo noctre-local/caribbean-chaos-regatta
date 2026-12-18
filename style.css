@@ -356,3 +356,22 @@ body.turbo-on #speedBox { color: #ffd23e; }
   #portraitHint { display: none !important; }
   .btnPlay { padding: 14px 40px; }
 }
+
+/* Paysage téléphone (hauteur < 500px) : rangée du haut compacte (32px), score décalé
+   juste dessous, boutons d'action en ligne horizontale bas-droite — radar 100 % dégagé. */
+@media (max-height: 500px) {
+  .iconBtn { width: 32px; height: 32px; font-size: 15px; border-width: 2px; }
+  .hudButtons { gap: 5px; margin-top: 0; flex-wrap: nowrap; }
+  #hudRight { display: flex; flex-direction: column; align-items: flex-end; width: auto; }
+  .hudButtons { order: 1; }
+  .scoreBox { order: 2; width: 148px; margin-top: 6px; }
+  #radar { order: 3; width: 80px; height: 80px; margin-top: 6px; margin-left: 0; }
+  #touchButtons { flex-direction: row; right: 14px; bottom: 14px; gap: 10px; }
+  .touchBtn { width: 60px; height: 60px; font-size: 22px; }
+  .touchBtn.turboBtn { width: 68px; height: 68px; font-size: 25px; }
+  #joystick { width: 104px; height: 104px; }
+  #joystickNub { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+  #speedBox { left: 14px; right: auto; bottom: 118px; font-size: 26px; }
+  #wheelWrap { bottom: 8px; }
+  #wheelSvg { width: 62px; height: 62px; }
+}
