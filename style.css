@@ -316,9 +316,43 @@ body.turbo-on #speedBox { color: #ffd23e; }
   #boatCards { grid-template-columns: 1fr; }
   .boat-card { flex-direction: row; flex-wrap: wrap; justify-content: center; }
   .statRow { width: auto; }
-  #hudLeft { width: 176px; }
-  #compass { width: 58px; height: 58px; }
-  #compassNeedle { padding-top: 9px; font-size: 16px; }
-  #warning { font-size: 11px; }
+  /* HUD épuré téléphone : panneaux resserrés pour laisser la mer respirer */
+  #hudLeft { width: 132px; }
+  .meterBox { padding: 6px 8px 7px; border-width: 2px; }
+  .meterLabel { font-size: 10px; margin-top: 4px; }
+  .bar { height: 9px; }
+  #weatherBadge { display: none; }
+  #compass { width: 46px; height: 46px; border-width: 2px; }
+  #compassNeedle { padding-top: 7px; font-size: 13px; }
+  .compassPoint { font-size: 9px; }
+  #windBox { font-size: 10px; padding: 3px 8px; margin-top: 5px; }
+  #windArrow { font-size: 11px; }
+  #warning { font-size: 10px; padding: 4px 10px; }
+  .scoreBox { padding: 5px 10px; border-width: 2px; }
+  #scoreVal { font-size: 20px; }
+  .combo { font-size: 11px; }
+  #distanceVal, #timeVal { font-size: 10px; }
+  #finishVal { font-size: 9px; }
+  #radar { width: 78px; height: 78px; border-width: 2px; margin-top: 6px; }
+  .iconBtn { width: 36px; height: 36px; font-size: 16px; border-width: 2px; }
+  .hudButtons { gap: 6px; margin-top: 6px; }
+  #speedBox { left: 14px; right: auto; bottom: 150px; font-size: 26px; }
+  #hudRight { width: 148px; }
+  .scoreBox { max-width: 148px; }
+  #radar { margin-left: auto; }
+  .hudButtons { flex-wrap: wrap; }
+  #finishVal { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #wheelWrap { bottom: max(118px, calc(env(safe-area-inset-bottom) + 104px)); }
+  #wheelSvg { width: 60px; height: 60px; }
+  #trimSlider { width: 76px; }
+  #trimRow { font-size: 10px; padding: 3px 9px; }
+  #joystick { width: 104px; height: 104px; }
+  #joystickNub { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+  .touchBtn { width: 60px; height: 60px; font-size: 22px; }
+  .touchBtn.turboBtn { width: 68px; height: 68px; font-size: 25px; }
+  #touchButtons { gap: 9px; }
+  #banner { top: 16%; padding: 8px 16px; }
+  #bannerTitle { font-size: 20px; }
+  #portraitHint { display: none !important; }
   .btnPlay { padding: 14px 40px; }
 }

@@ -1055,16 +1055,18 @@ function updatePlaying(dt, t) {
   } else {
     // Poursuite arcade décalée sur le côté pour voir la voile
     const sideOffset = 4.6 - steer * 1.5;
+    const portraitMul = camera.aspect < 1.1 ? 1.35 : 1; // portrait : reculer pour voir devant
     desired = new THREE.Vector3(
-      p.x - dir.x * 14.5 + right.x * sideOffset,
-      p.y + 6.8 + player.jumpY * 0.35,
-      p.z - dir.z * 14.5 + right.z * sideOffset
+      p.x - dir.x * 14.5 * portraitMul + right.x * sideOffset,
+      p.y + 6.8 * portraitMul + player.jumpY * 0.35,
+      p.z - dir.z * 14.5 * portraitMul + right.z * sideOffset
     );
     lookX = p.x + dir.x * 9;
     lookY = p.y + 2.0;
     lookZ = p.z + dir.z * 9;
     targetFov = turboActive ? 72 : 62;
   }
+  if (camera.aspect < 1.1) targetFov += cameraMode === 2 ? 4 : 8; // portrait étroit : élargir le champ
   camera.position.lerp(desired, 1 - Math.exp(-dt * (cameraMode === 1 ? 14 : 3.6)));
   if (shake > 0) {
     camera.position.x += (Math.random() - 0.5) * shake * 1.4;
