@@ -1,0 +1,19 @@
+{
+  "name": "CARIBBEAN CHAOS REGATTA",
+  "short_name": "Chaos Regatta",
+  "description": "Course navale arcade 3D dans les Caraïbes : anneaux de rhum, sirènes, mutineries et Kraken !",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b3b4d",
+  "theme_color": "#0b3b4d",
+  "lang": "fr",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b3b4d">
+  <meta name="description" content="CARIBBEAN CHAOS REGATTA — course navale arcade 3D dans les Caraïbes.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Chaos Regatta">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="assets/icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <title>CARIBBEAN CHAOS REGATTA</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="gameCanvas" aria-hidden="true"></div>
+  <div id="sirenVignette"></div>
+  <div id="flash"></div>
+
+  <!-- ============ HUD EN JEU ============ -->
+  <div id="hud" class="hidden">
+    <div id="hudLeft">
+      <div class="meterBox">
+        <div class="meterLabel"><span>🏴‍☠️ Moral équipage</span><span id="moraleVal">100%</span></div>
+        <div class="bar"><div id="moraleBar" class="barFill morale"></div></div>
+        <div class="meterLabel"><span>🛡 Coque</span><span id="hullVal">100%</span></div>
+        <div class="bar"><div id="hullBar" class="barFill hull"></div></div>
+        <div class="meterLabel"><span>🍹 Turbo Rhum</span><span id="turboVal">35%</span></div>
+        <div class="bar"><div id="turboBar" class="barFill turbo"></div></div>
+      </div>
+      <div id="weatherBadge" class="badge">🌦 Météo Trinidad : chargement…</div>
+    </div>
+
+    <div id="hudCenter">
+      <div id="compass" title="Boussole">
+        <span class="compassPoint n">N</span><span class="compassPoint e">E</span>
+        <span class="compassPoint s">S</span><span class="compassPoint o">O</span>
+        <div id="compassNeedle">▲</div>
+      </div>
+      <div id="windBox" title="Vent (direction et force)"><span id="windArrow">▲</span><span id="windSpeed">Vent —</span></div>
+      <div id="warning" class="hidden"></div>
+    </div>
+
+    <div id="hudRight">
+      <div class="scoreBox">
+        <div id="scoreVal">0</div>
+        <div id="comboVal" class="combo">COMBO ×1</div>
+        <div id="distanceVal">0 m</div>
+        <div id="timeVal">⏱️ 0:00</div>
+        <div id="finishVal">🏁 Pigeon Point · 0 / 3 000 m</div>
+        <div class="bar finishBar"><div id="finishBarFill" class="barFill finish"></div></div>
+      </div>
+      <canvas id="radar" width="130" height="130" title="Radar de navigation"></canvas>
+      <div class="hudButtons">
+        <button id="btnInstallSmall" class="iconBtn" type="button" title="Installer le jeu">📲</button>
+        <button id="btnMute" class="iconBtn" type="button" title="Son on/off">🔊</button>
+        <button id="btnMusic" class="iconBtn" type="button" title="Musique on/off">🎵</button>
+        <button id="btnNext" class="iconBtn" type="button" title="Piste suivante">⏭️</button>
+        <button id="btnCam" class="iconBtn" type="button" title="Changer de vue caméra (C)">🎥</button>
+        <button id="btnPause" class="iconBtn" type="button" title="Pause (P)">⏸️</button>
+        <button id="btnSettings" class="iconBtn" type="button" title="Réglages">⚙️</button>
+      </div>
+    </div>
+
+    <div id="speedBox"><span id="speedVal">0</span><small> nœuds</small></div>
+    <div id="wheelWrap">
+      <div id="trimRow"><label for="trimSlider">⛵ Écoute <span id="trimVal">65%</span></label><input id="trimSlider" type="range" min="0" max="100" value="65"></div>
+      <div id="wheel" title="Barre à roue — glisser horizontalement pour barrer">
+        <svg id="wheelSvg" viewBox="0 0 100 100" aria-hidden="true">
+          <line x1="6" y1="50" x2="94" y2="50"/><line x1="50" y1="6" x2="50" y2="94"/>
+          <line x1="19" y1="19" x2="81" y2="81"/><line x1="81" y1="19" x2="19" y2="81"/>
+          <circle cx="50" cy="50" r="34"/>
+          <circle cx="50" cy="50" r="11"/>
+          <circle cx="94" cy="50" r="3.2"/><circle cx="6" cy="50" r="3.2"/>
+          <circle cx="50" cy="6" r="3.2"/><circle cx="50" cy="94" r="3.2"/>
+          <circle cx="81" cy="81" r="3.2"/><circle cx="19" cy="19" r="3.2"/>
+          <circle cx="81" cy="19" r="3.2"/><circle cx="19" cy="81" r="3.2"/>
+          <circle cx="50" cy="50" r="4" class="wheelHubDot"/>
+        </svg>
+      </div>
+      <div id="wheelLabel">BARRE</div>
+    </div>
+    <div id="banner" class="hidden"><div id="bannerTitle"></div><div id="bannerSub"></div></div>
+    <div id="popups"></div>
+    <div id="portraitHint">📱 Tourne ton téléphone en mode paysage pour mieux piloter !</div>
+  </div>
+
+  <!-- ============ CONTRÔLES TACTILES ============ -->
+  <div id="touchControls">
+    <div id="joystick"><div id="joystickNub"></div></div>
+    <div id="touchButtons">
+      <button id="btnHorn" class="touchBtn" type="button">📣<small>Corne</small></button>
+      <button id="btnTurbo" class="touchBtn turboBtn" type="button">🍹<small>Turbo</small></button>
+      <button id="btnJump" class="touchBtn" type="button">🌊<small>Saut</small></button>
+    </div>
+  </div>
+
+  <!-- ============ ÉCRAN D'ACCUEIL ============ -->
+  <section id="welcomeScreen" class="screen">
+    <div class="panel welcomePanel">
+      <h1 class="title">CARIBBEAN<br><span>CHAOS REGATTA</span></h1>
+      <p class="subtitle">Course navale arcade entre le Venezuela et Trinité-et-Tobago.<br>
+      Ramasse les anneaux de rhum, surfe les vagues, évite le Kraken !</p>
+
+      <div id="bestStats" class="badge center hidden"></div>
+      <div class="sectionLabel">Choisis ton navire</div>
+      <div id="boatCards">
+        <button class="boat-card selected" type="button" data-boat="pearl">
+          <img class="boatImg" src="assets/models/black-pearl.jpg" alt="Le Black Pearl" loading="lazy"><strong>Le Black Pearl</strong>
+          <span class="boatDesc">Rapide &amp; nerveux</span>
+          <span class="statRow">Vitesse <span class="dots">●●●●●●●●○○</span></span>
+          <span class="statRow">Agilité <span class="dots">●●●●●●○○○○</span></span>
+          <span class="statRow">Coque <span class="dots">●●●●●○○○○○</span></span>
+        </button>
+        <button class="boat-card" type="button" data-boat="dutchman">
+          <img class="boatImg" src="assets/models/flying-dutchman.jpg" alt="Le Hollandais Volant" loading="lazy"><strong>Le Hollandais Volant</strong>
+          <span class="boatDesc">Tank fantôme indestructible</span>
+          <span class="statRow">Vitesse <span class="dots">●●●●○○○○○○</span></span>
+          <span class="statRow">Agilité <span class="dots">●●●●○○○○○○</span></span>
+          <span class="statRow">Coque <span class="dots">●●●●●●●●●○</span></span>
+        </button>
+        <button class="boat-card" type="button" data-boat="penduick">
+          <img class="boatImg" src="assets/models/pen-duick.jpg" alt="Le Pen Duick" loading="lazy"><strong>Le Pen Duick</strong>
+          <span class="boatDesc">Voilier de course, redoutable au près</span>
+          <span class="statRow">Vitesse <span class="dots">●●●●●●●●●○</span></span>
+          <span class="statRow">Agilité <span class="dots">●●●●●●●●○○</span></span>
+          <span class="statRow">Coque <span class="dots">●●●●●○○○○○</span></span>
+        </button>
+        <button class="boat-card" type="button" data-boat="tiki">
+          <img class="boatImg" src="assets/models/tiki-raft.jpg" alt="Le Radeau Tiki" loading="lazy"><strong>Le Radeau Tiki</strong>
+          <span class="boatDesc">Fou, léger, figures spectaculaires</span>
+          <span class="statRow">Vitesse <span class="dots">●●●●●●○○○○</span></span>
+          <span class="statRow">Agilité <span class="dots">●●●●●●●●○○</span></span>
+          <span class="statRow">Coque <span class="dots">●●●○○○○○○○</span></span>
+        </button>
+        <button class="boat-card" type="button" data-boat="tonnerre">
+          <img class="boatImg" src="assets/models/tonnerre-brule.jpg" alt="Le Tonnerre Brûlé" loading="lazy"><strong>Le Tonnerre Brûlé</strong>
+          <span class="boatDesc">Bête de régate du skipper Tonio — Maître Régatier : Turbo +30 %</span>
+          <span class="statRow">Vitesse <span class="dots">●●●●●●●●●●</span></span>
+          <span class="statRow">Agilité <span class="dots">●●●●●●●●●○</span></span>
+          <span class="statRow">Coque <span class="dots">●●●●●●○○○○</span></span>
+        </button>
+      </div>
+
+      <div class="sectionLabel">Ambiance météo</div>
+      <div id="ambianceRow">
+        <button class="amb-btn selected" type="button" data-amb="real">🌦 Météo Réelle Trinidad</button>
+        <button class="amb-btn" type="button" data-amb="golden">🌅 Golden Hour</button>
+        <button class="amb-btn" type="button" data-amb="storm">⛈ Tempête Électrique</button>
+      </div>
+      <div id="welcomeWeather" class="badge center">🌦 Météo réelle de Trinidad : chargement…</div>
+
+      <button id="btnPlay" class="btnPlay" type="button">▶ JOUER</button>
+      <button id="btnInstall" class="btnInstall" type="button">📲 INSTALLER LE JEU</button>
+
+      <p class="controlsHint desktopHint">⌨️ <b>ZQSD / Flèches</b> diriger · <b>Espace</b> sauter / figure · <b>Shift</b> Turbo Rhum · <b>H</b> corne de brume</p>
+      <p class="controlsHint mobileHint">📱 Joystick à gauche · boutons Saut / Turbo / Corne à droite</p>
+      <p class="tinyHint">Astuce : la corne de brume (H / 📣) brise le Chant des Sirènes, le Turbo aussi !</p>
+    </div>
+  </section>
+
+  <!-- ============ GAME OVER ============ -->
+  <section id="gameOverScreen" class="screen hidden">
+    <div class="panel gameoverPanel">
+      <h2 id="gameOverTitle">Attrapé par le Kraken !</h2>
+      <div id="journal" class="journal"></div>
+      <div id="finalStats" class="finalStats"></div>
+      <button id="btnReplay" class="btnPlay" type="button">↻ REJOUER</button>
+      <button id="btnMenu" class="btnInstall" type="button">🏠 Retour au port</button>
+    </div>
+  </section>
+
+  <!-- ============ VICTOIRE PIGEON POINT (3 000 m) ============ -->
+  <section id="victoryScreen" class="screen hidden">
+    <div class="panel victoryPanel">
+      <h2 class="victoryTitle">🏝️ PIGEON POINT ATTEINT !</h2>
+      <p class="victoryQuote">Bienvenue à Trinité-et-Tobago, Capitaine !</p>
+      <p class="tinyHint">Traversée dédiée au skipper Tonio — 3 000 mètres bouclés, l'équipage trinque sur la plage de sable blanc.</p>
+      <div id="victoryStats" class="finalStats"></div>
+      <button id="btnInfinite" class="btnPlay small" type="button">♾️ Continuer en Mode Infini</button>
+      <button id="btnVictoryMenu" class="btnInstall" type="button">🏠 Retour au port</button>
+    </div>
+  </section>
+
+  <!-- ============ PAUSE / RÉGLAGES ============ -->
+  <section id="pauseScreen" class="screen hidden">
+    <div class="panel pausePanel">
+      <h2 class="pauseTitle">⏸️ PAUSE</h2>
+      <div class="sectionLabel">Qualité graphique</div>
+      <div id="qualityRow">
+        <button class="amb-btn quality-btn selected" type="button" data-quality="auto">Auto</button>
+        <button class="amb-btn quality-btn" type="button" data-quality="high">Haute</button>
+        <button class="amb-btn quality-btn" type="button" data-quality="eco">Éco</button>
+      </div>
+      <div id="fpsVal" class="tinyHint"></div>
+      <button id="btnResume" class="btnPlay small" type="button">▶ Reprendre</button>
+      <button id="btnRestart" class="btnInstall" type="button">↻ Recommencer</button>
+      <button id="btnPauseMenu" class="btnInstall" type="button">🏠 Menu principal</button>
+    </div>
+  </section>
+
+  <!-- ============ MODALE INSTALLATION PWA ============ -->
+  <div id="installModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="installTitle">
+    <div class="modalCard">
+      <button id="btnCloseInstall" class="closeBtn" type="button" aria-label="Fermer">✕</button>
+      <h2 id="installTitle">📲 INSTALLER LE JEU</h2>
+      <p>Ajoute <b>CARIBBEAN CHAOS REGATTA</b> sur ton écran d'accueil pour jouer <b>en plein écran, sans barre d'adresse</b>, même hors ligne après le premier lancement.</p>
+      <button id="btnInstallPrompt" class="btnPlay small hidden" type="button">Installer maintenant</button>
+
+      <div id="installAndroid">
+        <h3>🤖 Android — Chrome</h3>
+        <ol>
+          <li>Touche le bouton <b>« Installer maintenant »</b> ci-dessus, <b>ou</b> ouvre le menu <b>⋮</b> de Chrome.</li>
+          <li>Choisis <b>« Installer l'application »</b> / <b>« Ajouter à l'écran d'accueil »</b>.</li>
+          <li>Confirme : l'icône « Chaos Regatta » apparaît sur ton écran d'accueil.</li>
+        </ol>
+      </div>
+
+      <div id="installIOS">
+        <h3>🍎 iPhone / iPad — Safari</h3>
+        <ol>
+          <li>Touche le bouton <b>Partager</b> <span class="iosShare">⬆️</span> en bas de Safari.</li>
+          <li>Fais défiler et choisis <b>« Sur l'écran d'accueil »</b>.</li>
+          <li>Touche <b>« Ajouter »</b> : le jeu se lance en plein écran depuis sa propre icône.</li>
+        </ol>
+        <p class="tinyHint">Sur iOS, l'installation se fait toujours via le menu Partager de Safari.</p>
+      </div>
+
+      <div id="installDesktop">
+        <h3>💻Ordinateur (Chrome / Edge)</h3>
+        <p>Clique sur l'icône d'installation <b>🖥⬇</b> dans la barre d'adresse, ou sur « Installer maintenant » ci-dessus si disponible.</p>
+      </div>
+      <button id="btnCloseInstall2" class="btnInstall" type="button">C'est compris, à l'eau ! ⛵</button>
+    </div>
+  </div>
+
+  <div id="webglError" class="screen hidden">
+    <div class="panel"><h2>🌊 Mer brouillonne…</h2><p>WebGL n'est pas disponible sur ce navigateur, impossible de prendre le large. Essaie Chrome, Edge, Firefox ou Safari à jour.</p></div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

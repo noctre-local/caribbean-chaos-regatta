@@ -1,0 +1,7 @@
+# Sauvegardes pré-nettoyage des modèles (volumineux, régénérables via tools/)
+assets/models/_originals/
+
+# Divers
+.DS_Store
+Thumbs.db
+*.log
