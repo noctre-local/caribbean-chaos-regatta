@@ -246,6 +246,23 @@ export class Hud {
     ctx.restore();
   }
 
+  // Hall of Fame arcade (top 5 local) rendu dans un conteneur de modale, nouveau record surligné
+  renderHallOfFame(elId, list, highlightIdx = -1) {
+    const el = $(elId);
+    if (!el) return;
+    const ranks = ['1er', '2e', '3e', '4e', '5e'];
+    let html = '<div class="hallTitle">🏆 HALL OF FAME</div>';
+    for (let i = 0; i < 5; i++) {
+      const e = list[i];
+      if (e) {
+        html += `<div class="hallRow${i === highlightIdx ? ' hallNew' : ''}"><span class="hallRank rank${i + 1}">${ranks[i]}</span><span class="hallShip">${e.ship}</span><span class="hallDist">${Math.round(e.distance).toLocaleString('fr-FR')} m</span><span class="hallScore">${e.score.toLocaleString('fr-FR')} pts</span></div>`;
+      } else {
+        html += `<div class="hallRow hallEmpty"><span class="hallRank">${ranks[i]}</span><span class="hallShip">· · ·</span><span class="hallDist"></span><span class="hallScore"></span></div>`;
+      }
+    }
+    el.innerHTML = html;
+  }
+
   // Positionne les sliders de volume de la Pause (valeurs persistées lues par audio.js)
   syncVolumes(musicLevel, sfxLevel) {
     if (this.volMusic) this.volMusic.value = String(Math.round(musicLevel * 100));
@@ -271,7 +288,7 @@ export class Hud {
     setTimeout(() => el.remove(), 1150);
   }
 
-  showGameOver(stats, cause) {
+  showGameOver(stats, cause, hall = null) {
     $('gameOverTitle').textContent = cause === 'kraken' ? '🐙 Attrapé par le Kraken !' : '💥 Naufrage !';
     $('journal').innerHTML = this._journalHtml(stats);
     $('finalStats').innerHTML =
@@ -282,6 +299,7 @@ export class Hud {
       `<span>🍾 Bouteilles : ${stats.bottles || 0}</span>` +
       `<span>🌊 Figures : ${stats.tricks}</span>` +
       `<span>⚡ Combo max : ×${stats.maxCombo}</span>`;
+    if (hall) this.renderHallOfFame('gameOverHall', hall.list, hall.highlight);
     $('gameOverScreen').classList.remove('hidden');
   }
 

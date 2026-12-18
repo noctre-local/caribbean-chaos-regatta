@@ -177,8 +177,24 @@
       <h2 id="gameOverTitle">Attrapé par le Kraken !</h2>
       <div id="journal" class="journal"></div>
       <div id="finalStats" class="finalStats"></div>
+      <div id="gameOverHall" class="hallBox"></div>
+      <button id="btnShare" class="btnInstall" type="button">📲 Défier un pote / Partager</button>
       <button id="btnReplay" class="btnPlay" type="button">↻ REJOUER</button>
       <button id="btnMenu" class="btnInstall" type="button">🏠 Retour au port</button>
+    </div>
+  </section>
+
+  <!-- ============ FLASH HALLUCINATION INVADER ============ -->
+  <div id="invaderFlash" class="hidden"><div class="invaderFlashText">👾 TROP DE RHUM :<br>HALLUCINATION INVADER !</div></div>
+
+  <!-- ============ MINI-JEU INVADERS (Easter egg) ============ -->
+  <section id="invadersScreen" class="screen hidden">
+    <div class="panel invadersPanel">
+      <h2 class="invadersTitle">👾 HALLUCINATION INVADER</h2>
+      <p class="tinyHint">Flèches / glisser pour piloter · Espace ou toucher maintenu pour tirer · Nettoie les 3 rangées !</p>
+      <canvas id="invadersCanvas" width="480" height="560"></canvas>
+      <div id="invadersScore" class="finalStats"><span>👾 Invaders : 24</span></div>
+      <button id="btnInvadersQuit" class="btnInstall" type="button">❌ Quitter l'hallucination</button>
     </div>
   </section>
 
@@ -189,6 +205,8 @@
       <p class="victoryQuote">Bienvenue à Trinité-et-Tobago, Capitaine !</p>
       <p class="tinyHint">Traversée dédiée au skipper Tonio — 3 000 mètres bouclés, l'équipage trinque sur la plage de sable blanc.</p>
       <div id="victoryStats" class="finalStats"></div>
+      <div id="victoryHall" class="hallBox"></div>
+      <button id="btnShareVictory" class="btnInstall" type="button">📲 Défier un pote / Partager</button>
       <button id="btnInfinite" class="btnPlay small" type="button">♾️ Continuer en Mode Infini</button>
       <button id="btnVictoryMenu" class="btnInstall" type="button">🏠 Retour au port</button>
     </div>

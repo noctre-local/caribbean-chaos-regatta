@@ -26,6 +26,7 @@ export class World {
     this.krakenArmed = false;
     this.krakenEvent = null;
     this._krakenTimer = rand(38, 52);
+    this.invader = null;
 
     // Rochers
     const rockGeo = new THREE.DodecahedronGeometry(1, 0);
@@ -181,6 +182,10 @@ export class World {
       tentacles: krakenGroup.userData.tentacles || [],
       eyeMats: krakenGroup.userData.eyeMats || []
     };
+
+    // Easter egg : Invader voxel néon sur le parcours (une fois par run)
+    this.invader = { mesh: this._buildInvader(), collected: false };
+    this.group.add(this.invader.mesh);
 
     this._buildFinish();
     this._loadDecors();
@@ -425,6 +430,34 @@ export class World {
       this._fwPoints.geometry.attributes.position.needsUpdate = true;
       this._fwPoints.geometry.attributes.color.needsUpdate = true;
     }
+  }
+
+  // Invader voxel en cubes lumineux vert/magenta (pixel-art 11×8), pivote au-dessus des vagues
+  _buildInvader() {
+    const pattern = [
+      '..#.....#..',
+      '...#...#...',
+      '..#######..',
+      '.##.###.##.',
+      '###########',
+      '#.#######.#',
+      '#.#.....#.#',
+      '...##.##...'
+    ];
+    const cell = 0.52;
+    const geo = new THREE.BoxGeometry(cell * 0.92, cell * 0.92, cell * 0.92);
+    const matGreen = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.15, 1.8, 0.35) });
+    const matMagenta = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.8, 0.25, 1.4) });
+    const g = new THREE.Group();
+    pattern.forEach((row, r) => {
+      [...row].forEach((ch, c) => {
+        if (ch !== '#') return;
+        const m = new THREE.Mesh(geo, (r === 4 || r === 5) ? matMagenta : matGreen);
+        m.position.set((c - 5) * cell, (7 - r) * cell, 0);
+        g.add(m);
+      });
+    });
+    return g;
   }
 
   // Kraken procédural de secours : tête + yeux lumineux + tentacules ondulantes
@@ -672,6 +705,11 @@ export class World {
       bottle.mesh.position.set(this._randomLaneX(), 0, startZ - 90 - i * 105 - rand(0, 40));
       bottle.cooldown = 0;
     });
+    if (this.invader) {
+      this.invader.collected = false;
+      this.invader.mesh.visible = true;
+      this.invader.mesh.position.set(rand(-25, 25), 0, startZ - rand(650, 1000));
+    }
     this.gates.forEach((gate, i) => {
       gate.mesh.position.set(rand(-30, 30), 0, startZ - 260 - i * 320 - rand(0, 60));
       gate.passed = false;
@@ -792,6 +830,18 @@ export class World {
       bottle.mesh.rotation.y = t * 0.35 + bottle.phase;
       bottle.mesh.rotation.x = Math.sin(t * 1.4 + bottle.phase) * 0.12;
       bottle.mesh.visible = bottle.cooldown <= 0;
+    }
+
+    // Invader easter egg : flotte et pivote au-dessus des vagues jusqu'à être touché
+    if (this.invader && !this.invader.collected) {
+      const im = this.invader.mesh;
+      if (im.position.z > recycleZ) {
+        im.position.x = rand(-28, 28);
+        im.position.z = playerPos.z - rand(650, 1000);
+      }
+      im.position.y = waveHeight(im.position.x, im.position.z, t, amp) + 4.6 + Math.sin(t * 1.4) * 0.5;
+      im.rotation.y = t * 0.5;
+      im.rotation.z = Math.sin(t * 1.1) * 0.07;
     }
 
     // Portes de régate : flottent sur les vagues, la prochaine est surlignée

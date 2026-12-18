@@ -536,6 +536,24 @@ export class AudioEngine {
     this._bell(scale[0] / 2, 0, 0.05, 2.2);
   }
 
+  // ---- Sons 8-bit du mini-jeu Invaders ----
+  invaderShoot() {
+    this._tone(880, 0.09, 'square', 0.12, 220);
+  }
+
+  invaderBoom() {
+    this._noise(0.12, 0.3, 1400);
+    this._tone(160, 0.12, 'square', 0.2, 60);
+  }
+
+  invaderWin() {
+    [523, 659, 784, 1046].forEach((f, i) => this._tone(f, 0.16, 'square', 0.16, null, i * 0.09));
+  }
+
+  invaderLose() {
+    [392, 330, 262, 196].forEach((f, i) => this._tone(f, 0.2, 'square', 0.16, null, i * 0.12));
+  }
+
   // Claquement sec de la voile qui faseye (passage face au vent)
   sailSnap() {
     this._noise(0.10, 0.5, 3000);

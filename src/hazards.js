@@ -36,6 +36,9 @@ export class Hazards {
   // Frappe du Kraken : dégâts coque + moral (peut déclencher mutinerie ou naufrage)
   krakenStrike(now) { return this.damage(15, 20, now); }
 
+  // Victoire au mini-jeu Invaders : l'équipage est euphorique
+  restoreMorale() { this.morale = 100; }
+
   // Applique un delta de moral ; déclenche la mutinerie à 0 %.
   // Retourne true si la mutinerie vient de se déclencher.
   applyMorale(delta, now) {

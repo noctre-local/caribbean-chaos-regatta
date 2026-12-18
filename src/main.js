@@ -10,6 +10,7 @@ import { AudioEngine } from './audio.js';
 import { Sea } from './sea.js';
 import { Sky } from './sky.js';
 import { createBoat, updateBoatAnimations, updateSailAnimation, setRimLight, setWetness, createWakeMesh, SplashParticles } from './boatFactory.js';
+import { InvadersMinigame } from './invaders.js';
 import { World } from './world.js';
 import { Controls } from './controls.js';
 import { Hazards, MUTINY_BANNERS } from './hazards.js';
@@ -96,6 +97,7 @@ sky.onFlash = () => { if (audio.ctx) audio.thunder(); vibrate(45); };
 const wake = createWakeMesh();
 scene.add(wake);
 const splash = new SplashParticles(scene);
+const minigame = new InvadersMinigame($('invadersCanvas'), audio, $('invadersScore'));
 
 // Halo lumineux Turbo Rhum sous la coque (Boost : déjaugeage) — dégradé radial doux
 const haloCanvas = document.createElement('canvas');
@@ -209,6 +211,47 @@ function updateBestDisplay() {
     el.textContent = `🏆 Meilleur score : ${best.score.toLocaleString('fr-FR')} · 📏 ${Math.round(best.distance)} m${best.fav && BOATS[best.fav] ? ` · ⛵ ${BOATS[best.fav].name}` : ''}`;
   }
 }
+// Hall of Fame arcade : top 5 runs persistés en localStorage
+function loadHall() {
+  try {
+    const arr = JSON.parse(localStorage.getItem('ccr_hall_of_fame') || '[]');
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+function recordHallOfFame() {
+  const entry = {
+    id: Date.now() + Math.random(),
+    ship: cfg().name,
+    shipId: selectedBoatId,
+    distance: Math.round(stats.distance),
+    score: stats.score
+  };
+  const list = loadHall();
+  list.push(entry);
+  list.sort((a, b) => b.score - a.score);
+  const trimmed = list.slice(0, 5);
+  const highlight = trimmed.findIndex((e) => e.id === entry.id);
+  try { localStorage.setItem('ccr_hall_of_fame', JSON.stringify(trimmed)); } catch (e) { /* ignore */ }
+  return { list: trimmed, highlight };
+}
+async function shareScore() {
+  const text = `🏴‍☠️ J'ai parcouru ${Math.round(stats.distance)} m (Score : ${stats.score}) à la barre du ${cfg().name} sur Caribbean Chaos Regatta ! Tu fais mieux ? 👉 https://mzanziq.com`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Caribbean Chaos Regatta', text });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    hud.popup('📲 Score copié ! Colle-le dans WhatsApp', 'cyan');
+  } catch (e) {
+    hud.popup('📲 Partage impossible sur cet appareil', 'pink');
+  }
+}
+
 function difficultyLevel() { return clamp(stats.distance / 2500, 0, 1); }
 let cdTimer = 0;
 let cdLast = 4;
@@ -354,6 +397,11 @@ function startGame() {
   if (new URLSearchParams(window.location.search).has('finish')) {
     player.group.position.z = -2960; // raccourci de test pour l'arrivée Pigeon Point
   }
+  if (new URLSearchParams(window.location.search).has('invader')) {
+    world.invader.collected = false;
+    world.invader.mesh.visible = true;
+    world.invader.mesh.position.set(0, 0, -42); // raccourci de test pour l'Easter egg Invader
+  }
   state = 'countdown';
   cdTimer = 3.0;
   cdLast = 4;
@@ -378,6 +426,34 @@ function backToMenu() {
   document.body.classList.remove('playing');
 }
 // Franchissement de la ligne Pigeon Point (3 000 m) : fanfare, feux d'artifice, modale Tonio
+// Easter egg Hallucination Invader : flash psychédélique puis mini-jeu, reprise exacte ensuite
+let invaderFlashT = 0;
+function startInvaderHallucination() {
+  state = 'invaders';
+  document.body.classList.remove('playing'); // libère le scroll tactile du panneau mini-jeu
+  invaderFlashT = 1.2;
+  $('invaderFlash').classList.remove('hidden');
+  audio.mutiny();
+  vibrate([60, 30, 60]);
+}
+function endInvaderHallucination(won) {
+  minigame.stop();
+  $('invadersScreen').classList.add('hidden');
+  $('invaderFlash').classList.add('hidden');
+  controls.keys.clear();
+  controls.clearQueues();
+  if (won) {
+    stats.score += 1500;
+    hazards.restoreMorale();
+    hud.popup('👾 Hallucination vaincue ! +1500 pts', 'cyan');
+    hud.banner('👾 HALLUCINATION TERMINÉE', 'Moral restauré à 100 % — on reprend la course !', 2000, true);
+    vibrate(70);
+  }
+  document.body.classList.add('playing');
+  state = 'playing';
+}
+$('btnInvadersQuit').addEventListener('click', () => minigame.quit());
+
 function onFinish() {
   state = 'finished';
   stats.score += 1000;
@@ -396,6 +472,8 @@ function onFinish() {
     `<span>📏 Distance : ${Math.round(stats.distance)} m</span>` +
     `<span>🚩 Portes : ${stats.gates}</span>` +
     `<span>🍹 Anneaux : ${stats.rings}</span>`;
+  const hall = recordHallOfFame();
+  hud.renderHallOfFame('victoryHall', hall.list, hall.highlight);
   $('victoryScreen').classList.remove('hidden');
 }
 
@@ -414,7 +492,7 @@ function gameOver(cause) {
     ...stats,
     boatName: cfg().name,
     weatherText: weatherData ? weatherBadgeText(weatherData) : ''
-  }, cause);
+  }, cause, recordHallOfFame());
 }
 function onMutiny() {
   const [title, sub] = MUTINY_BANNERS[Math.floor(Math.random() * MUTINY_BANNERS.length)];
@@ -514,6 +592,8 @@ $('btnVictoryMenu').addEventListener('click', () => {
   $('victoryScreen').classList.add('hidden');
   backToMenu();
 });
+$('btnShare').addEventListener('click', shareScore);
+$('btnShareVictory').addEventListener('click', shareScore);
 $('btnRestart').addEventListener('click', () => {
   $('pauseScreen').classList.add('hidden');
   startGame();
@@ -750,6 +830,17 @@ function updatePlaying(dt, t) {
     const desired = Math.atan2(-p.x, 100);
     player.yaw += angleDiff(desired, player.yaw) * dt * 1.6;
     if (!currentWarning) currentWarning = '↩ Hors parcours, reviens dans le chenal !';
+  }
+
+  // Easter egg : toucher l'Invader voxel déclenche l'hallucination (pause auto de la course)
+  if (world.invader && !world.invader.collected) {
+    const idist = Math.hypot(world.invader.mesh.position.x - p.x, world.invader.mesh.position.z - p.z);
+    if (idist < 5) {
+      world.invader.collected = true;
+      world.invader.mesh.visible = false;
+      startInvaderHallucination();
+      return;
+    }
   }
 
   // Portes de régate franchies : -5 s bonus, score, combo et un peu de Turbo Rhum
@@ -1032,7 +1123,9 @@ function fixedTick(h, t) {
   }
   else if (state === 'gameover') updateWreck(h, t);
   world.difficulty = difficultyLevel();
-  world.update(h, t, player.group.position, waveAmp, skyParams.sky === 'storm', player.yaw, turboActive || hazards.sirenShielded(t));
+  if (state !== 'invaders') {
+    world.update(h, t, player.group.position, waveAmp, skyParams.sky === 'storm', player.yaw, turboActive || hazards.sirenShielded(t));
+  }
 }
 function animate() {
   requestAnimationFrame(animate);
@@ -1077,6 +1170,16 @@ function animate() {
   const lightningAmt = sky.update(dt, player.group.position, currentWindYaw, currentWindNorm);
   sea.setSunDirection(_sunDir.copy(sky.sun.position).sub(player.group.position).normalize());
   flashEl.style.opacity = lightningAmt > 0.03 ? (lightningAmt * 0.55).toFixed(2) : '0';
+
+  // Flash d'hallucination : après 1,2 s, le mini-jeu Invaders prend le relais (course en pause)
+  if (state === 'invaders' && invaderFlashT > 0) {
+    invaderFlashT -= rawDt;
+    if (invaderFlashT <= 0) {
+      $('invaderFlash').classList.add('hidden');
+      $('invadersScreen').classList.remove('hidden');
+      minigame.start((won) => endInvaderHallucination(won));
+    }
+  }
 
   // Accumulation jusqu'à 0,15 s en sous-pas fixes de 1/60 : même vitesse de jeu
   // sur PC 144 Hz et mobile 30 FPS (le temps réel excédentaire est abandonné, pas rattrapé en slow-mo).

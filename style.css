@@ -105,6 +105,38 @@ body.compass-crazy #compassNeedle { color: #ff9f1a; }
 .barFill.finish { background: linear-gradient(90deg, #2ec4b6, #ffd23e); width: 0%; }
 .victoryTitle { margin: 0 0 8px; font-size: clamp(28px, 6vw, 48px); font-weight: 900; color: #ffd23e; text-shadow: 0 3px 0 #7a4d00, 0 8px 22px rgba(0,0,0,.5); }
 .victoryQuote { margin: 0; font-size: clamp(17px, 3.2vw, 24px); font-weight: 900; color: #7fe7ff; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+#invaderFlash {
+  position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; text-align: center;
+  background: linear-gradient(45deg, #ff00e5, #00ffe0, #ffe600, #ff6b00);
+  animation: invaderHue 0.7s linear infinite; opacity: 0.96;
+}
+@keyframes invaderHue { to { filter: hue-rotate(360deg); } }
+.invaderFlashText {
+  font-size: clamp(28px, 7vw, 64px); font-weight: 900; line-height: 1.15; color: #fff;
+  text-shadow: 3px 3px 0 #39ff14, -3px -3px 0 #ff3df0, 0 8px 30px rgba(0,0,0,.6); padding: 20px;
+}
+.invadersTitle { margin: 0 0 6px; font-size: clamp(22px, 5vw, 36px); font-weight: 900; color: #39ff14; text-shadow: 0 0 12px rgba(57,255,20,.7), 2px 2px 0 #ff3df0; letter-spacing: 1px; }
+#invadersCanvas {
+  display: block; margin: 10px auto 4px; width: min(400px, 92vw); height: auto;
+  border: 3px solid #ffd23e; border-radius: 10px; background: #05020f; image-rendering: pixelated;
+}
+.hallBox { margin: 14px auto 0; max-width: 420px; }
+.hallTitle { font-weight: 900; letter-spacing: 2px; color: #ffd23e; font-size: 14px; margin-bottom: 6px; text-shadow: 0 2px 0 #7a4d00; }
+.hallRow {
+  display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 8px;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); margin-top: 4px;
+  font-family: "Courier New", monospace; font-size: 13px; font-weight: 700;
+}
+.hallRow.hallEmpty { opacity: .45; }
+.hallRow.hallNew { background: rgba(255,210,62,.22); border-color: #ffd23e; box-shadow: 0 0 14px rgba(255,210,62,.55); animation: hallGlow 1s ease-in-out infinite alternate; }
+@keyframes hallGlow { from { box-shadow: 0 0 8px rgba(255,210,62,.4); } to { box-shadow: 0 0 20px rgba(255,210,62,.85); } }
+.hallRank { min-width: 34px; text-align: left; font-weight: 900; }
+.hallRank.rank1 { color: #ffd23e; }
+.hallRank.rank2 { color: #d7dee8; }
+.hallRank.rank3 { color: #e09a5a; }
+.hallShip { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hallDist { opacity: .85; }
+.hallScore { color: #ffd23e; min-width: 86px; text-align: right; }
 #qualityRow { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 .volRow { margin: 12px auto 0; max-width: 320px; text-align: left; }
 .volRow label { display: block; font-size: 13px; font-weight: 800; margin-bottom: 4px; }
