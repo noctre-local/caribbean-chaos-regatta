@@ -164,16 +164,18 @@ export class AudioEngine {
     this._tone(55, 0.9, 'sine', 0.3);
   }
 
-  ring() { // Anneau de rhum ramassé : glissando joyeux.
-    this._tone(660, 0.16, 'triangle', 0.3, 990);
-    this._tone(1320, 0.22, 'sine', 0.22, null, 0.08);
+  ring() { // Anneau de rhum ramassé : clink de bouteille (partiels fixes, zéro glissando)
+    this._tone(1318, 0.18, 'sine', 0.2);
+    this._tone(1975, 0.12, 'sine', 0.09, null, 0.02);
+    this._noise(0.05, 0.08, 4000);
   }
 
   splash() { this._noise(0.35, 0.3, 1200); }
 
-  bump() { // Collision rocher
-    this._tone(90, 0.3, 'square', 0.35, 45);
-    this._noise(0.25, 0.35, 500);
+  bump() { // Collision rocher : coup sourd de coque (grave fixe + craquement), zéro glissando
+    this._tone(65, 0.16, 'sine', 0.34);
+    this._noise(0.2, 0.32, 420);
+    this._noise(0.06, 0.16, 1800, 0.01);
   }
 
   trick() { // Figure réussie sur la vague
@@ -190,15 +192,15 @@ export class AudioEngine {
     }
   }
 
-  kraken() { // Fin de partie : descente glauque.
-    this._tone(320, 1.2, 'sawtooth', 0.22, 60);
-    this._tone(160, 1.2, 'triangle', 0.25, 40, 0.1);
-    this._noise(1.2, 0.25, 400, 0.15);
+  kraken() { // Fin de partie : grondement grave constant sous le bruit de fond (zéro descente boing)
+    this._tone(55, 1.2, 'sine', 0.3);
+    this._tone(82.5, 1.1, 'sine', 0.14, null, 0.1);
+    this._noise(1.2, 0.22, 220, 0.1);
   }
 
   thunder() {
     this._noise(1.4, 0.32, 220);
-    this._tone(70, 1.1, 'sine', 0.3, 35);
+    this._tone(58, 0.8, 'sine', 0.26);
   }
 
   _pinkBuffer(seconds = 3) {
@@ -460,7 +462,7 @@ export class AudioEngine {
     src.connect(this.rigFilter).connect(this.rigGain).connect(this.sfxGain);
     src.start();
     this.rigOsc = this.ctx.createOscillator();
-    this.rigOsc.type = 'sawtooth';
+    this.rigOsc.type = 'sine';
     this.rigOsc.frequency.value = 160;
     this.rigOscGain = this.ctx.createGain();
     this.rigOscGain.gain.value = 0;
@@ -487,14 +489,14 @@ export class AudioEngine {
     this._startRigging();
     this.rigGain.gain.setTargetAtTime(this.muted ? 0 : s * windNorm * 0.055, t, 0.2);
     this.rigFilter.frequency.setTargetAtTime(520 + s * 750 + windNorm * 260, t, 0.25);
-    this.rigOsc.frequency.setTargetAtTime(150 + s * 170, t, 0.25);
+    this.rigOsc.frequency.setTargetAtTime(118 + s * 60, t, 0.25);
     this.rigOscGain.gain.setTargetAtTime(this.muted ? 0 : s * windNorm * 0.014, t, 0.2);
   }
 
   _creak() {
-    const f = 220 + Math.random() * 160;
-    this._tone(f, 0.22, 'sawtooth', 0.10, f * 0.45);
-    this._noise(0.14, 0.10, 900);
+    const f = 130 + Math.random() * 90;
+    this._tone(f, 0.18, 'triangle', 0.09);
+    this._noise(0.16, 0.13, 650);
   }
 
   // Mélodie éthérée de sirène : arpège cristallin pentatonique avec écho
@@ -546,8 +548,8 @@ export class AudioEngine {
     const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1318.5];
     scale.forEach((f, i) => this._bell(f, i * 0.09, 0.2, 0.8));
     scale.forEach((f) => this._bell(f, 0.75, 0.07, 1.6));
-    this._tone(98, 0.35, 'sine', 0.28, 49, 0.05);
-    this._tone(98, 0.35, 'sine', 0.22, 49, 0.42);
+    this._tone(98, 0.3, 'sine', 0.26, 74, 0.05);
+    this._tone(98, 0.3, 'sine', 0.2, 74, 0.42);
   }
 
   sirenMelody() {
@@ -562,12 +564,12 @@ export class AudioEngine {
 
   // ---- Sons 8-bit du mini-jeu Invaders ----
   invaderShoot() {
-    this._tone(880, 0.09, 'square', 0.12, 220);
+    this._tone(740, 0.06, 'square', 0.09, 460);
   }
 
   invaderBoom() {
     this._noise(0.12, 0.3, 1400);
-    this._tone(160, 0.12, 'square', 0.2, 60);
+    this._tone(88, 0.12, 'sine', 0.24);
   }
 
   invaderWin() {
@@ -614,15 +616,15 @@ export class AudioEngine {
 
   // Claquement sec de la voile qui faseye (passage face au vent)
   sailSnap() {
-    this._noise(0.10, 0.5, 3000);
-    this._tone(340, 0.07, 'square', 0.14, 170);
+    this._noise(0.09, 0.5, 3000);
+    this._tone(260, 0.045, 'square', 0.07);
   }
 
   // ---- Grondement sourd sous Turbo Rhum ----
   _startTurbo() {
     if (!this.ctx || this.turboOsc) return;
     this.turboOsc = this.ctx.createOscillator();
-    this.turboOsc.type = 'sawtooth';
+    this.turboOsc.type = 'triangle';
     this.turboOsc.frequency.value = 52;
     this.turboGain = this.ctx.createGain();
     this.turboGain.gain.value = 0;
@@ -643,7 +645,7 @@ export class AudioEngine {
     const s = Math.max(0, Math.min(1.5, speedNorm));
     const t = this.ctx.currentTime;
     this.turboGain.gain.setTargetAtTime(this.muted || !on ? 0 : 0.04 + s * 0.13, t, 0.3);
-    this.turboOsc.frequency.setTargetAtTime(48 + s * 36, t, 0.3);
+    this.turboOsc.frequency.setTargetAtTime(46 + s * 14, t, 0.3);
     this.turboSubGain.gain.setTargetAtTime(this.muted || !on ? 0 : 0.05 + s * 0.10, t, 0.3);
   }
 }

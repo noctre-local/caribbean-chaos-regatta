@@ -176,7 +176,7 @@ let sinking = 0;
 let stats = freshStats();
 
 function freshStats() {
-  return { score: 0, distance: 0, rings: 0, tricks: 0, bumps: 0, mutinies: 0, sirenTime: 0, bottles: 0, gates: 0, time: 0, maxCombo: 1 };
+  return { score: 0, distance: 0, rings: 0, tricks: 0, bumps: 0, mutinies: 0, sirenTime: 0, bottles: 0, gates: 0, barrels: 0, time: 0, maxCombo: 1 };
 }
 
 const BOTTLE_MESSAGES = [
@@ -251,6 +251,27 @@ async function shareScore() {
   } catch (e) {
     hud.popup('📲 Partage impossible sur cet appareil', 'pink');
   }
+}
+
+// Jauge de pirate : rangs débloqués par les fûts de rhum récupérés (total persistant)
+const PIRATE_RANKS = [
+  { at: 0, name: 'Moussaillon' },
+  { at: 5, name: 'Matelot' },
+  { at: 12, name: 'Pirate' },
+  { at: 22, name: 'Corsaire' },
+  { at: 35, name: 'Flibustier' },
+  { at: 50, name: 'Capitaine' },
+  { at: 75, name: 'Légende des Caraïbes' }
+];
+let totalBarrels = (() => {
+  try { return parseInt(localStorage.getItem('ccr_rum_total') || '0', 10) || 0; } catch (e) { return 0; }
+})();
+function pirateRankFor(total) {
+  let idx = 0;
+  for (let i = 0; i < PIRATE_RANKS.length; i++) if (total >= PIRATE_RANKS[i].at) idx = i;
+  const cur = PIRATE_RANKS[idx];
+  const next = PIRATE_RANKS[idx + 1];
+  return { index: idx, name: cur.name, progress: next ? Math.min(1, (total - cur.at) / (next.at - cur.at)) : 1 };
 }
 
 function difficultyLevel() { return clamp(stats.distance / 2500, 0, 1); }
@@ -475,7 +496,8 @@ function onFinish() {
     `<span>🏆 Score : ${stats.score.toLocaleString('fr-FR')}</span>` +
     `<span>📏 Distance : ${Math.round(stats.distance)} m</span>` +
     `<span>🚩 Portes : ${stats.gates}</span>` +
-    `<span>🍹 Anneaux : ${stats.rings}</span>`;
+    `<span>🍹 Anneaux : ${stats.rings}</span>` +
+    `<span>🛢️ Fûts de rhum : ${stats.barrels}</span>`;
   const hall = recordHallOfFame();
   hud.renderHallOfFame('victoryHall', hall.list, hall.highlight);
   $('victoryScreen').classList.remove('hidden');
@@ -930,6 +952,18 @@ function updatePlaying(dt, t) {
       stats.score += pts;
       stats.rings++;
       turboGauge = clamp(turboGauge + 28, 0, 100);
+      // Fût de rhum récupéré : compteur de run + total persistant pour la jauge de pirate
+      stats.barrels++;
+      totalBarrels++;
+      try { localStorage.setItem('ccr_rum_total', String(totalBarrels)); } catch (e) { /* ignore */ }
+      const rankNow = pirateRankFor(totalBarrels);
+      if (rankNow.index > pirateRankFor(totalBarrels - 1).index) {
+        const bonus = 250 * rankNow.index;
+        stats.score += bonus;
+        hazards.bottleBonus();
+        hud.banner(`🏴‍☠️ NOUVEAU RANG : ${rankNow.name.toUpperCase()} !`, `Bonus +${bonus} pts — Moral +10 %`, 2800, true);
+        vibrate([50, 30, 50]);
+      }
       hazards.ringBonus();
       lastRingAt = now;
       ring.cooldown = 2;
@@ -1096,6 +1130,9 @@ function updatePlaying(dt, t) {
     finishProgress: clamp(-p.z / 3000, 0, 1),
     finishDone: finishTriggered,
     trimOpt: currentTrimOpt,
+    rumCount: stats.barrels,
+    pirateRank: `☠️ ${pirateRankFor(totalBarrels).name}`,
+    pirateProgress: pirateRankFor(totalBarrels).progress,
     compassCrazy: hazards.isCrazy(now),
     warning: currentWarning,
     mutiny,

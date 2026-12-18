@@ -1,5 +1,5 @@
 /* CARIBBEAN CHAOS REGATTA — Service Worker */
-const CACHE = 'ccr-v16';
+const CACHE = 'ccr-v17';
 const ASSETS = [
   './',
   './index.html',
@@ -18,6 +18,7 @@ const ASSETS = [
   './assets/models/pen-duick.glb',
   './assets/models/tiki-raft.glb',
   './assets/models/tonnerre-brule.glb',
+  './assets/models/dolphin.glb',
   './assets/models/siren.glb',
   './assets/models/island.glb',
   './assets/models/rum-barrel.glb',

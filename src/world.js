@@ -3,6 +3,7 @@
 // avec fallbacks procéduraux immédiats.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { waveHeight, rand } from './config.js';
 import { enhanceMaterials } from './boatFactory.js';
 
@@ -560,7 +561,8 @@ export class World {
         jumpT: i * 0.33,
         jumpDur: rand(1.4, 2),
         phase: rand(0, Math.PI * 2),
-        tail: m.userData.tail
+        tail: m.userData.tail,
+        mixer: null
       });
     }
     for (let i = 0; i < 10; i++) {
@@ -656,6 +658,7 @@ export class World {
           if (Math.hypot(vx, vz) > 0.001) m.rotation.y = Math.PI - playerYaw + Math.sin(t * 0.7 + d.phase) * 0.08;
           m.rotation.z = Math.sin(t * 1.3 + d.phase) * 0.12;
           if (d.tail) d.tail.rotation.x = Math.sin(t * 6 + d.phase) * 0.35;
+          if (d.mixer) d.mixer.update(dt);
         }
         if (this._dolphinLeaving && hiddenCount >= this.dolphins.length) {
           this._dolphinMode = 'away';
@@ -827,19 +830,24 @@ export class World {
   async _loadDecors() {
     const loader = new GLTFLoader();
     const load = async (url) => {
-      try { return (await loader.loadAsync(url)).scene; } catch (e) { return null; }
+      try {
+        const g = await loader.loadAsync(url);
+        g.scene.userData.animations = g.animations;
+        return g.scene;
+      } catch (e) { return null; }
     };
-    const [sirenTpl, islandTpl, barrelTpl, bottle1Tpl, bottle2Tpl, krakenTpl] = await Promise.all([
+    const [sirenTpl, islandTpl, barrelTpl, bottle1Tpl, bottle2Tpl, krakenTpl, dolphinTpl] = await Promise.all([
       load('assets/models/siren.glb'),
       load('assets/models/island.glb'),
       load('assets/models/rum-barrel.glb'),
       load('assets/models/bottle_rum1.glb'),
       load('assets/models/bottle_rum2.glb'),
-      load('assets/models/kraken-boss.glb')
+      load('assets/models/kraken-boss.glb'),
+      load('assets/models/dolphin.glb')
     ]);
 
     // Rim-light + mouillé PBR sur tous les décors GLB
-    [sirenTpl, islandTpl, barrelTpl, bottle1Tpl, bottle2Tpl, krakenTpl].forEach((tpl) => { if (tpl) enhanceMaterials(tpl); });
+    [sirenTpl, islandTpl, barrelTpl, bottle1Tpl, bottle2Tpl, krakenTpl, dolphinTpl].forEach((tpl) => { if (tpl) enhanceMaterials(tpl); });
 
     // Sirène au centre de chaque zone d'attraction (fallback : récif procédural)
     if (sirenTpl) {
@@ -896,6 +904,45 @@ export class World {
       m.position.y = 0.3;
       b.mesh.add(m);
       b.model = m;
+    }
+
+    // Dauphins GLB riggés : un clone animé par dauphin (Swim_Cruise), longueur 3,0 normalisée.
+    // Le modèle fait face à +Z local : aucune rotation d'orientation nécessaire.
+    if (dolphinTpl) {
+      const dolphinClips = dolphinTpl.userData.animations || [];
+      for (const d of this.dolphins) {
+        const holder = new THREE.Group();
+        const clone = skeletonClone(dolphinTpl); // clone adapté aux meshes skinnés (bones re-branchés)
+        holder.add(clone);
+        let bb = new THREE.Box3().setFromObject(holder);
+        const bs = new THREE.Vector3();
+        bb.getSize(bs);
+        const ds = 3.0 / Math.max(bs.x, bs.z);
+        holder.scale.setScalar(ds);
+        holder.updateMatrixWorld(true);
+        bb = new THREE.Box3().setFromObject(holder);
+        const bc = new THREE.Vector3();
+        bb.getCenter(bc);
+        clone.position.x -= bc.x / ds;
+        clone.position.z -= bc.z / ds;
+        clone.position.y -= bb.min.y / ds;
+        let mixer = null;
+        if (dolphinClips.length) {
+          mixer = new THREE.AnimationMixer(clone);
+          const clip = dolphinClips.find((a) => /swim_cruise/i.test(a.name))
+            || dolphinClips.find((a) => /swim/i.test(a.name))
+            || dolphinClips[0];
+          // Root motion retirée (piste translation racine) : l'escorte maintient la position,
+          // seules les rotations des os (nage, queue, nageoires) sont conservées.
+          const swimClip = clip.clone();
+          swimClip.tracks = swimClip.tracks.filter((tr) => tr.propertyName !== 'position');
+          mixer.clipAction(swimClip).play();
+        }
+        d.mesh.clear();
+        d.mesh.add(holder);
+        d.tail = null;
+        d.mixer = mixer;
+      }
     }
 
     // Kraken 3D : remplace le procédural, normalisé (hauteur max 9, base à Y=0)

@@ -17,6 +17,9 @@ export class Hud {
     this.timeVal = $('timeVal');
     this.finishVal = $('finishVal');
     this.finishBarFill = $('finishBarFill');
+    this.rumVal = $('rumVal');
+    this.pirateBarFill = $('pirateBarFill');
+    this.pirateRank = $('pirateRank');
     this.trimSlider = $('trimSlider');
     this.volMusic = $('volMusic');
     this.volMusicVal = $('volMusicVal');
@@ -73,6 +76,11 @@ export class Hud {
         this.finishVal.textContent = `🏁 Pigeon Point · ${m.toLocaleString('fr-FR')} / 3 000 m`;
         if (this.finishBarFill) this.finishBarFill.style.width = `${Math.round(o.finishProgress * 100)}%`;
       }
+    }
+    if (this.rumVal && o.rumCount !== undefined) {
+      this.rumVal.textContent = `🛢️ Fûts de rhum : ${o.rumCount}`;
+      if (this.pirateBarFill) this.pirateBarFill.style.width = `${Math.round((o.pirateProgress || 0) * 100)}%`;
+      if (this.pirateRank) this.pirateRank.textContent = o.pirateRank || '';
     }
     if (this.timeVal && o.timeSec !== undefined) {
       const ts = Math.max(0, Math.floor(o.timeSec));
@@ -295,6 +303,7 @@ export class Hud {
       `<span>🏆 Score : ${stats.score.toLocaleString('fr-FR')}</span>` +
       `<span>📏 Distance : ${Math.round(stats.distance)} m</span>` +
       `<span>🍹 Anneaux : ${stats.rings}</span>` +
+      `<span>🛢️ Fûts de rhum : ${stats.barrels || 0}</span>` +
       `<span>🚩 Portes : ${stats.gates || 0}</span>` +
       `<span>🍾 Bouteilles : ${stats.bottles || 0}</span>` +
       `<span>🌊 Figures : ${stats.tricks}</span>` +
@@ -317,6 +326,10 @@ export class Hud {
     if (s.gates > 0) faits.push(pick([
       `${s.gates} porte(s) de régate franchie(s) au cordeau. Le comité de course applaudit (avec des réserves).`,
       `Nous avons passé ${s.gates} porte(s) sans toucher les fanions. Presque.`
+    ]));
+    if (s.barrels > 0) faits.push(pick([
+      `${s.barrels} fût(s) de rhum récupéré(s) dans les courants. L'équipage trinque à chaque passage, la cale est pleine... de souvenirs.`,
+      `Nous avons repêché ${s.barrels} fût(s) de rhum. Le perroquet réclame officiellement le grade de capitaine du tonneau.`
     ]));
     if (s.bottles > 0) faits.push(pick([
       `${s.bottles} bouteille(s) à la mer repêchée(s). Note retrouvée : « Cap au 240, attention aux récifs ! » — signé Tonio.`,

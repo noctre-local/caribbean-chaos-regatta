@@ -103,6 +103,10 @@ body.compass-crazy #compassNeedle { color: #ff9f1a; }
 #finishVal { font-size: 11px; font-weight: 800; color: #7fe7ff; margin-top: 4px; }
 .finishBar { height: 8px; margin-top: 3px; }
 .barFill.finish { background: linear-gradient(90deg, #2ec4b6, #ffd23e); width: 0%; }
+#rumVal { font-size: 11px; font-weight: 800; color: #ffb703; margin-top: 4px; }
+.pirateBar { height: 8px; margin-top: 3px; }
+.barFill.pirate { background: linear-gradient(90deg, #b46a1f, #ffb703, #ff6b35); width: 0%; }
+#pirateRank { font-size: 10px; font-weight: 900; letter-spacing: .5px; color: #ffe9a8; margin-top: 2px; }
 .victoryTitle { margin: 0 0 8px; font-size: clamp(28px, 6vw, 48px); font-weight: 900; color: #ffd23e; text-shadow: 0 3px 0 #7a4d00, 0 8px 22px rgba(0,0,0,.5); }
 .victoryQuote { margin: 0; font-size: clamp(17px, 3.2vw, 24px); font-weight: 900; color: #7fe7ff; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
 #invaderFlash {
