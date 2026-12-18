@@ -1,5 +1,5 @@
 /* CARIBBEAN CHAOS REGATTA — Service Worker */
-const CACHE = 'ccr-v17';
+const CACHE = 'ccr-v18';
 const ASSETS = [
   './',
   './index.html',

@@ -164,10 +164,13 @@ export class AudioEngine {
     this._tone(55, 0.9, 'sine', 0.3);
   }
 
-  ring() { // Anneau de rhum ramassé : clink de bouteille (partiels fixes, zéro glissando)
-    this._tone(1318, 0.18, 'sine', 0.2);
-    this._tone(1975, 0.12, 'sine', 0.09, null, 0.02);
-    this._noise(0.05, 0.08, 4000);
+  ring() { // Anneau de rhum ramassé : clink de bouteille + glouglou de fût + étincelle (significatif, zéro glissando boing)
+    this._tone(1318, 0.18, 'sine', 0.26);
+    this._tone(1975, 0.12, 'sine', 0.11, null, 0.02);
+    this._tone(146, 0.1, 'sine', 0.24);
+    this._tone(118, 0.09, 'sine', 0.16, null, 0.1);
+    this._tone(1568, 0.14, 'sine', 0.15, null, 0.07);
+    this._noise(0.05, 0.12, 4200);
   }
 
   splash() { this._noise(0.35, 0.3, 1200); }
@@ -508,7 +511,7 @@ export class AudioEngine {
     const fb = this.ctx.createGain();
     fb.gain.value = 0.35;
     const wet = this.ctx.createGain();
-    wet.gain.value = 0.45;
+    wet.gain.value = 0.6;
     input.connect(this.sfxGain);
     input.connect(delay);
     delay.connect(fb).connect(delay);
@@ -557,9 +560,11 @@ export class AudioEngine {
     this._ensureEcho();
     const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
     const seq = [0, 2, 4, 5, 4, 2, 3, 5];
-    seq.forEach((n, i) => this._bell(scale[n], i * 0.17, 0.13, 0.55));
-    this._bell(scale[5], seq.length * 0.17 + 0.1, 0.16, 1.1);
-    this._bell(scale[0] / 2, 0, 0.05, 2.2);
+    seq.forEach((n, i) => this._bell(scale[n], i * 0.17, 0.3, 0.6));
+    this._bell(scale[5], seq.length * 0.17 + 0.1, 0.38, 1.2);
+    // Reprise envoûtante un ton plus haut tant que le charme dure
+    [5, 4, 3, 4].forEach((n, i) => this._bell(scale[n] * 1.25, 2.1 + i * 0.19, 0.22, 0.7));
+    this._bell(scale[0] / 2, 0, 0.1, 2.6);
   }
 
   // ---- Sons 8-bit du mini-jeu Invaders ----

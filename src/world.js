@@ -559,8 +559,10 @@ export class World {
         dist: rand(7, 11),
         longOff: rand(-8, 2) + i * 3,
         jumpT: i * 0.33,
-        jumpDur: rand(1.4, 2),
+        jumpDur: rand(1.2, 2.6),
         phase: rand(0, Math.PI * 2),
+        headOff: rand(-0.38, 0.38),
+        mixSpeed: rand(0.85, 1.18),
         tail: m.userData.tail,
         mixer: null
       });
@@ -629,8 +631,10 @@ export class World {
         let hiddenCount = 0;
         for (const d of this.dolphins) {
           const m = d.mesh;
-          const tx = playerPos.x + rightX * d.side * d.dist + fwdX * d.longOff;
-          const tz = playerPos.z + rightZ * d.side * d.dist + fwdZ * d.longOff;
+          const dynDist = d.dist + Math.sin(t * 0.23 + d.phase * 1.7) * 2.2;
+          const dynLong = d.longOff + Math.sin(t * 0.17 + d.phase) * 2.5;
+          const tx = playerPos.x + rightX * d.side * dynDist + fwdX * dynLong;
+          const tz = playerPos.z + rightZ * d.side * dynDist + fwdZ * dynLong;
           const k = Math.min(1, dt * 2.2);
           const prevX = m.position.x;
           const prevZ = m.position.z;
@@ -649,14 +653,17 @@ export class World {
               d.jumpT -= 1;
               if (this.onSplash) this.onSplash(m.position.x, wh + 0.3, m.position.z);
             }
-            const arc = Math.sin(d.jumpT * Math.PI);
+            const arc = Math.pow(Math.max(0, Math.sin(d.jumpT * Math.PI)), 0.8);
             m.position.y = wh - 0.5 + arc * 2.7;
-            m.rotation.x = -Math.cos(d.jumpT * Math.PI) * 0.75;
+            m.rotation.x = -Math.cos(d.jumpT * Math.PI) * 0.75 + Math.sin(t * 2.2 + d.phase) * 0.06;
           }
           const vx = m.position.x - prevX;
           const vz = m.position.z - prevZ;
-          if (Math.hypot(vx, vz) > 0.001) m.rotation.y = Math.PI - playerYaw + Math.sin(t * 0.7 + d.phase) * 0.08;
-          m.rotation.z = Math.sin(t * 1.3 + d.phase) * 0.12;
+          if (Math.hypot(vx, vz) > 0.001) {
+            const headOff = (d.headOff || 0) + Math.sin(t * 0.13 + d.phase * 2) * 0.16;
+            m.rotation.y = Math.PI - playerYaw - headOff + Math.sin(t * 0.9 + d.phase) * 0.06;
+          }
+          m.rotation.z = Math.sin(t * 1.3 + d.phase) * 0.12 - d.side * 0.08;
           if (d.tail) d.tail.rotation.x = Math.sin(t * 6 + d.phase) * 0.35;
           if (d.mixer) d.mixer.update(dt);
         }
@@ -936,7 +943,10 @@ export class World {
           // seules les rotations des os (nage, queue, nageoires) sont conservées.
           const swimClip = clip.clone();
           swimClip.tracks = swimClip.tracks.filter((tr) => tr.propertyName !== 'position');
-          mixer.clipAction(swimClip).play();
+          const act = mixer.clipAction(swimClip);
+          act.play();
+          act.time = (d.phase / (Math.PI * 2)) * clip.duration; // phases de nage désynchronisées entre dauphins
+          act.timeScale = d.mixSpeed || 1;
         }
         d.mesh.clear();
         d.mesh.add(holder);

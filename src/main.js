@@ -236,10 +236,10 @@ function recordHallOfFame() {
   return { list: trimmed, highlight };
 }
 async function shareScore() {
-  const text = `🏴‍☠️ J'ai parcouru ${Math.round(stats.distance)} m (Score : ${stats.score}) à la barre du ${cfg().name} sur Caribbean Chaos Regatta ! Tu fais mieux ? 👉 https://mzanziq.com`;
+  const text = `🏴‍☠️ J'ai parcouru ${Math.round(stats.distance)} m (Score : ${stats.score}) à la barre du ${cfg().name} sur Caribbean Chaos Regatta ! Tu fais mieux ? 👉 https://mzanziq.com/caribbean-chaos-regatta/`;
   if (navigator.share) {
     try {
-      await navigator.share({ title: 'Caribbean Chaos Regatta', text });
+      await navigator.share({ title: 'Caribbean Chaos Regatta', text, url: 'https://mzanziq.com/caribbean-chaos-regatta/' });
       return;
     } catch (e) {
       if (e && e.name === 'AbortError') return;
