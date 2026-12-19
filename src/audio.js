@@ -31,7 +31,10 @@ export class AudioEngine {
         return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : def;
       } catch (e) { return def; }
     };
-    this.musicLevel = _loadVol('ccr_vol_music', 0.85);
+    // Défaut musique abaissé (0,85 -> 0,55) : moins de craquements/clipping sur les
+    // haut-parleurs Samsung à plein volume (la musique HTMLAudio est hors compresseur).
+    // Une valeur réglée manuellement dans la Pause reste prioritaire (localStorage).
+    this.musicLevel = _loadVol('ccr_vol_music', 0.55);
     this.sfxLevel = _loadVol('ccr_vol_sfx', 0.45);
     this.rigGain = null;
     this.rigFilter = null;
@@ -145,7 +148,7 @@ export class AudioEngine {
         this._fogEl.volume = 1;
         const src = this.ctx.createMediaElementSource(this._fogEl);
         const fogGain = this.ctx.createGain();
-        fogGain.gain.value = 1.8;
+        fogGain.gain.value = 2.8; // corne renforcée (+~4 dB) : audible malgré la musique/mer, le limiteur évite la saturation
         src.connect(fogGain).connect(this.sfxGain);
         this._fogEl.addEventListener('error', () => { this._fogFailed = true; }, { once: true });
       }
@@ -159,9 +162,9 @@ export class AudioEngine {
   }
 
   _synthHorn() {
-    this._tone(110, 0.9, 'sawtooth', 0.28);
-    this._tone(165, 0.9, 'sawtooth', 0.18);
-    this._tone(55, 0.9, 'sine', 0.3);
+    this._tone(110, 1.1, 'sawtooth', 0.5);
+    this._tone(165, 1.1, 'sawtooth', 0.32);
+    this._tone(55, 1.1, 'sine', 0.5);
   }
 
   ring() { // Anneau de rhum ramassé : clink de bouteille + glouglou de fût + étincelle (significatif, zéro glissando boing)

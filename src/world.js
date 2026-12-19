@@ -5,13 +5,17 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { waveHeight, rand } from './config.js';
-import { enhanceMaterials } from './boatFactory.js';
+import { enhanceMaterials, fixGLBPBRMaterials } from './boatFactory.js';
 
 const std = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...opts });
 const SIREN_PINK = new THREE.Color(0xff4fa3);
 const SIREN_CYAN = new THREE.Color(0x35e0ff);
 const _faunaTarget = new THREE.Vector3();
 const _faunaDelta = new THREE.Vector3();
+// Mouettes (mobile) : altitude plancher + distance de sécurité au bateau/caméra,
+// sinon elles frôlent la lentille et masquent tout l'écran.
+const GULL_MIN_ALTITUDE = 10;
+const GULL_MIN_DISTANCE = 18;
 
 export class World {
   constructor(scene) {
@@ -569,6 +573,7 @@ export class World {
     }
     for (let i = 0; i < 10; i++) {
       const m = this._makeGull();
+      m.position.set(rand(-45, 45), rand(14, 22), rand(-45, 45)); // départ en altitude, jamais sur la lentille
       this.group.add(m);
       this.gulls.push({
         mesh: m,
@@ -576,7 +581,7 @@ export class World {
         mode: i % 2 ? 'follow' : 'island',
         side: i % 2 ? 1 : -1,
         angle: rand(0, Math.PI * 2),
-        radius: rand(12, 24),
+        radius: rand(18, 30),
         height: rand(13, 22),
         speed: rand(0.25, 0.45) * (Math.random() < 0.5 ? -1 : 1),
         phase: rand(0, Math.PI * 2),
@@ -600,7 +605,7 @@ export class World {
     return best;
   }
 
-  _updateFauna(dt, t, playerPos, amp, stormy, playerYaw, playerSpeedKn, turboOn) {
+  _updateFauna(dt, t, playerPos, amp, stormy, playerYaw, playerSpeedKn, turboOn, cameraPos = null) {
     const fwdX = Math.sin(playerYaw);
     const fwdZ = -Math.cos(playerYaw);
     const rightX = Math.cos(playerYaw);
@@ -690,14 +695,15 @@ export class World {
         gull.angle += dt * gull.speed;
         target.set(
           gull.island.mesh.position.x + Math.cos(gull.angle) * gull.radius,
-          gull.height + Math.sin(t * 0.7 + gull.phase) * 1.5,
+          Math.max(GULL_MIN_ALTITUDE, gull.height + Math.sin(t * 0.7 + gull.phase) * 1.5),
           gull.island.mesh.position.z + Math.sin(gull.angle) * gull.radius
         );
       } else {
+        // Sillage du bateau mais loin derrière/latéralement (>= 18, visé ~26) et en altitude (>= 10, visé 12-16)
         target.set(
-          playerPos.x - fwdX * 12 + rightX * gull.side * 9,
-          9 + Math.sin(t * 0.9 + gull.phase) * 1.5,
-          playerPos.z - fwdZ * 12 + rightZ * gull.side * 9
+          playerPos.x - fwdX * 20 + rightX * gull.side * 16,
+          14 + Math.sin(t * 0.9 + gull.phase) * 2,
+          playerPos.z - fwdZ * 20 + rightZ * gull.side * 16
         );
       }
       const pos = gull.mesh.position;
@@ -707,6 +713,26 @@ export class World {
         const step = Math.min(dist, 14 * dt);
         pos.addScaledVector(_faunaDelta.normalize(), step);
       }
+      // Distance de sécurité dure (mobile) : y >= 10 et >= 18 unités (horizontales,
+      // donc aussi en 3D) du bateau ET de la caméra — repousse radiale après chaque pas,
+      // 2 itérations pour satisfaire les deux références sans oscillation.
+      pos.y = Math.max(pos.y, GULL_MIN_ALTITUDE);
+      for (let iter = 0; iter < 2; iter++) {
+        for (const ref of [playerPos, cameraPos]) {
+          if (!ref) continue;
+          const dx = pos.x - ref.x;
+          const dz = pos.z - ref.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < GULL_MIN_DISTANCE * GULL_MIN_DISTANCE) {
+            const d = Math.sqrt(d2);
+            const ux = d > 0.001 ? dx / d : 1;
+            const uz = d > 0.001 ? dz / d : 0;
+            pos.x = ref.x + ux * GULL_MIN_DISTANCE;
+            pos.z = ref.z + uz * GULL_MIN_DISTANCE;
+          }
+        }
+      }
+      pos.y = Math.max(pos.y, GULL_MIN_ALTITUDE);
       if (dt > 0) {
         const vx = (pos.x - gull.prevPos.x) / dt;
         const vz = (pos.z - gull.prevPos.z) / dt;
@@ -853,8 +879,13 @@ export class World {
       load('assets/models/dolphin.glb')
     ]);
 
-    // Rim-light + mouillé PBR sur tous les décors GLB
-    [sirenTpl, islandTpl, barrelTpl, bottle1Tpl, bottle2Tpl, krakenTpl, dolphinTpl].forEach((tpl) => { if (tpl) enhanceMaterials(tpl); });
+    // PBR Meshy corrigé (metalness <= 0.25, roughness >= 0.45 : vraies couleurs
+    // sirène rose/turquoise, dauphin bleu-gris...) + rim-light/mouillé sur tous les décors GLB
+    [sirenTpl, islandTpl, barrelTpl, bottle1Tpl, bottle2Tpl, krakenTpl, dolphinTpl].forEach((tpl) => {
+      if (!tpl) return;
+      fixGLBPBRMaterials(tpl);
+      enhanceMaterials(tpl);
+    });
 
     // Sirène au centre de chaque zone d'attraction (fallback : récif procédural)
     if (sirenTpl) {
@@ -1064,7 +1095,7 @@ export class World {
     return spots.slice(0, 24).map((s) => ({ x: s.x, z: s.z, radius: s.radius, strength: s.strength }));
   }
 
-  update(dt, t, playerPos, amp, stormy = false, playerYaw = 0, shielded = false, playerSpeedKn = 0, turboOn = false) {
+  update(dt, t, playerPos, amp, stormy = false, playerYaw = 0, shielded = false, playerSpeedKn = 0, turboOn = false, cameraPos = null) {
     const recycleZ = playerPos.z + 95;
 
     for (const rock of this.rocks) {
@@ -1239,7 +1270,7 @@ export class World {
       }
     }
 
-    this._updateFauna(dt, t, playerPos, amp, stormy, playerYaw, playerSpeedKn, turboOn);
+    this._updateFauna(dt, t, playerPos, amp, stormy, playerYaw, playerSpeedKn, turboOn, cameraPos);
     this._updateFinish(dt, t);
 
     for (const buoy of this.buoys) {

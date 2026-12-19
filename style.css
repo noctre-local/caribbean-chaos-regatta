@@ -182,12 +182,23 @@ body.turbo-on #speedBox { color: #ffd23e; }
 @keyframes popUp { 0% { transform: translateY(14px) scale(.6) rotate(-3deg); opacity: 0; } 18% { opacity: 1; transform: translateY(0) scale(1.15) rotate(2deg); } 100% { transform: translateY(-58px) scale(1) rotate(-2deg); opacity: 0; } }
 
 #portraitHint {
-  position: absolute; bottom: max(118px, calc(env(safe-area-inset-bottom) + 104px)); left: 50%; transform: translateX(-50%);
-  background: rgba(4,32,44,.75); border-radius: 999px; padding: 6px 16px; font-size: 13px; font-weight: 700; display: none; white-space: nowrap;
+  position: absolute; bottom: max(150px, calc(env(safe-area-inset-bottom) + 140px)); left: 50%; transform: translateX(-50%);
+  background: rgba(4,32,44,.75); border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 6px 16px;
+  font-size: 13px; font-weight: 700; display: none; white-space: normal; text-align: center; line-height: 1.35;
+  max-width: min(92vw, 430px); z-index: 7; pointer-events: none;
+}
+/* Portrait : bandeau discret centré bas, au-dessus de la barre à roue — jamais sur le radar/score (haut-droite). */
+@media (orientation: portrait) {
+  body.playing #portraitHint { display: block; }
 }
 @media (orientation: portrait) and (max-width: 600px) {
-  body.playing #portraitHint { display: block; bottom: max(176px, calc(env(safe-area-inset-bottom) + 162px)); }
+  body.playing #portraitHint { display: block; bottom: max(248px, calc(env(safe-area-inset-bottom) + 236px)); }
   #speedBox { bottom: max(150px, calc(env(safe-area-inset-bottom) + 136px)); }
+  /* Aucun bouton ne chevauche radar/score : colonne droite resserrée, boutons sous le radar. */
+  #hudRight { width: 148px; }
+  .scoreBox { max-width: 148px; }
+  #radar { width: 78px; height: 78px; margin-left: auto; }
+  .hudButtons { flex-wrap: wrap; justify-content: flex-end; max-width: 148px; }
 }
 
 /* ---------- Contrôles tactiles ---------- */
@@ -357,7 +368,7 @@ body.turbo-on #speedBox { color: #ffd23e; }
   #touchButtons { gap: 9px; }
   #banner { top: 16%; padding: 8px 16px; }
   #bannerTitle { font-size: 20px; }
-  #portraitHint { display: none !important; }
+  /* #portraitHint reste affichable en portrait (règle orientation ci-dessus, sans !important concurrent) */
   .btnPlay { padding: 14px 40px; }
 }
 

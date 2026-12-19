@@ -419,6 +419,26 @@ export function updateSailAnimation(root, time, windNorm = 0.6, isTurbo = false,
   }
 }
 
+// ---------- Correctif PBR des GLB Meshy : vraies couleurs des textures ----------
+// Les exports Meshy ont souvent un metalness trop élevé : sous la lumière dorée,
+// les diffuseurs paraissent marrons/sombres (sirène rose/turquoise terne,
+// dauphins gris-bleu boueux). On borne metalness à 0.25 et roughness à >= 0.45
+// sur TOUS les matériaux .glb (bateaux, sirènes, dauphins, îles, tonneaux,
+// bouteilles) pour révéler les textures originales avec éclat. La carte
+// d'environnement (scene.environment, PMREM/RoomEnvironment) fait le reste.
+export function fixGLBPBRMaterials(root) {
+  if (!root) return;
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.material) return;
+    (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((mat) => {
+      if (!mat.isMeshStandardMaterial) return;
+      mat.metalness = Math.min(mat.metalness ?? 0, 0.25);
+      mat.roughness = Math.max(mat.roughness ?? 0.5, 0.45);
+      if (mat.envMapIntensity === 1) mat.envMapIntensity = 0.65;
+    });
+  });
+}
+
 // ---------- Rim-light + effet mouillé sur les matériaux PBR des GLB ----------
 // Injection shader share​d : un seul couple d'uniformes pour tous les matériaux enrichis.
 const _rimColor = { value: new THREE.Color(0xff9a3c) };
@@ -429,12 +449,18 @@ const _rimMagenta = new THREE.Color(0xff3df0);
 
 export function enhanceMaterials(root) {
   if (!root) return;
+  fixGLBPBRMaterials(root);
   const seen = new Set();
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.material) return;
     (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach((mat) => {
-      if (!mat.isMeshStandardMaterial || seen.has(mat) || mat.userData._ccrRim) return;
+      if (!mat.isMeshStandardMaterial || seen.has(mat)) return;
       seen.add(mat);
+      // Bornes PBR Meshy (idempotent, appliqué avant le garde rim-light) :
+      mat.metalness = Math.min(mat.metalness ?? 0, 0.25);
+      mat.roughness = Math.max(mat.roughness ?? 0.5, 0.45);
+      if (mat.envMapIntensity === 1) mat.envMapIntensity = 0.65;
+      if (mat.userData._ccrRim) return;
       mat.userData._ccrRim = true;
       mat.userData._baseRoughness = mat.roughness;
       mat.onBeforeCompile = (shader) => {

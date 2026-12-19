@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { BOATS, clamp, lerp, angleDiff } from './config.js';
 import { fetchWeather, effectiveSky, weatherBadgeText } from './weather.js';
 import { AudioEngine } from './audio.js';
@@ -35,6 +36,21 @@ renderer.toneMappingExposure = 1.1;
 $('gameCanvas').appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
+
+// Éclairage ambiant lumineux + Environment Map PBR : sans cela les textures
+// Meshy (.glb) rendent sombres/marron sous la seule lumière dorée du soleil.
+// PMREMGenerator + RoomEnvironment (addons Three.js du CDN) génère la carte
+// d'environnement appliquée à tous les matériaux standard de la scène.
+try {
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmremGenerator.dispose();
+} catch (e) {
+  console.warn('Environment Map indisponible, repli éclairage classique :', e);
+}
+const hemiLight = new THREE.HemisphereLight(0xbfe3ff, 0x12a5b4, 1.2);
+scene.add(hemiLight);
+
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 1500);
 camera.position.set(12, 6, 14);
 
@@ -1169,7 +1185,7 @@ function fixedTick(h, t) {
   else if (state === 'gameover') updateWreck(h, t);
   world.difficulty = difficultyLevel();
   if (state !== 'invaders') {
-    world.update(h, t, player.group.position, waveAmp, skyParams.sky === 'storm', player.yaw, turboActive || hazards.sirenShielded(t), player.speed * 1.94, turboActive);
+    world.update(h, t, player.group.position, waveAmp, skyParams.sky === 'storm', player.yaw, turboActive || hazards.sirenShielded(t), player.speed * 1.94, turboActive, camera.position);
   }
 }
 function animate() {
