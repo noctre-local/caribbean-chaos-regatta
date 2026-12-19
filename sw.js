@@ -28,7 +28,6 @@ const ASSETS = [
   './assets/audio/music2.mp3',
   './assets/audio/music3.mp3',
   './assets/audio/music4.mp3',
-  './assets/audio/ocean.mp3',
   './assets/audio/foghorn.mp3',
   './assets/audio/dammafra-seagulls-435999.mp3',
   './src/main.js',
