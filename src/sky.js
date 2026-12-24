@@ -1,6 +1,7 @@
 // Ciel dynamique : dôme dégradé, soleil, nuages low-poly, pluie et éclairs.
 import * as THREE from 'three';
 import { rand, lerp } from './config.js';
+import { oceanTextures, SKY_GLSL } from './oceanTextures.js';
 
 const PRESETS = {
   day:    { top: 0x2f9be8, horizon: 0xbfeef2, fog: 0xbfeef2, sun: 0xffffff, sunI: 2.4, hemiI: 0.9, cloud: 0xffffff },
@@ -23,6 +24,7 @@ const SUN_DIR = {
   golden: [-0.55, 0.16, -0.82], day: [0.35, 0.72, -0.58], dawn: [0.55, 0.18, -0.8],
   night: [-0.3, 0.5, -0.8], rain: [0.3, 0.45, -0.75], storm: [0.25, 0.3, -0.85]
 };
+const CLOUD_K = { rain: 0.6, storm: 0.8, golden: 0.05, dawn: 0.05 };
 const _tmpColor = new THREE.Color();
 const _tmpVec = new THREE.Vector3();
 
@@ -43,7 +45,10 @@ export class Sky {
       horizonColor: { value: new THREE.Color(0xffb36b) },
       uSunDir: { value: new THREE.Vector3(-0.55, 0.16, -0.82).normalize() },
       uSunColor: { value: new THREE.Color(0xffb36b) },
-      uSunGlow: { value: 1.25 }
+      uSunGlow: { value: 1.25 },
+      uCloud: { value: 0 },
+      uTime: { value: 0 },
+      uFbm: { value: oceanTextures().fbm }
     };
     const domeMat = new THREE.ShaderMaterial({
       uniforms: this.domeUniforms,
@@ -51,12 +56,9 @@ export class Sky {
       depthWrite: false,
       fog: false,
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunGlow; varying vec3 vP;' +
-        'void main(){ vec3 dir = normalize(vP); float h = dir.y; float k = smoothstep(-0.08, 0.45, h);' +
-        ' vec3 c = mix(horizonColor, topColor, k);' +
-        ' float sd = max(dot(dir, uSunDir), 0.0);' +
-        ' c += uSunColor * (pow(sd, 220.0) * 1.2 + pow(sd, 18.0) * 0.22) * uSunGlow;' +
-        ' gl_FragColor = vec4(c, 1.0); }'
+      fragmentShader: 'uniform vec3 topColor; uniform vec3 horizonColor; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunGlow, uCloud, uTime; uniform sampler2D uFbm; varying vec3 vP;' +
+        SKY_GLSL +
+        'void main(){ gl_FragColor = vec4(ccrSky(normalize(vP), topColor, horizonColor, uSunColor, uSunDir, uSunGlow, uCloud, uFbm, uTime, 0.0), 1.0); }'
     });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(650, 24, 16), domeMat);
     dome.frustumCulled = false;
@@ -111,6 +113,7 @@ export class Sky {
         cloud.add(puff);
       }
       cloud.position.set(rand(-260, 260), rand(34, 62), rand(-300, 200));
+      cloud.visible = false; // remplacés par les nuages du dôme, reflétés dans la mer
       this.group.add(cloud);
       this.clouds.push(cloud);
     }
@@ -125,7 +128,14 @@ export class Sky {
       rainPos[i * 3 + 2] = rand(-90, 60);
     }
     this.rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-    this.rainMat = new THREE.PointsMaterial({ color: 0xaad4ff, size: 0.35, transparent: true, opacity: 0 });
+    // Traits de pluie fins (sans texture, WebGL dessine des carrés)
+    const rc = document.createElement('canvas');
+    rc.width = rc.height = 64;
+    const rx = rc.getContext('2d');
+    const rg = rx.createLinearGradient(0, 2, 0, 62);
+    rg.addColorStop(0, 'rgba(255,255,255,0)'); rg.addColorStop(0.6, 'rgba(255,255,255,0.55)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    rx.strokeStyle = rg; rx.lineWidth = 2; rx.beginPath(); rx.moveTo(28, 2); rx.lineTo(35, 62); rx.stroke();
+    this.rainMat = new THREE.PointsMaterial({ color: 0xc4dcf0, size: 2.6, map: new THREE.CanvasTexture(rc), transparent: true, opacity: 0, depthWrite: false });
     this.rain = new THREE.Points(this.rainGeo, this.rainMat);
     this.rain.frustumCulled = false;
     this.group.add(this.rain);
@@ -141,6 +151,7 @@ export class Sky {
       this.streakGroup.add(streak);
       this.streaks.push(streak);
     }
+    this.streakGroup.visible = false; // rubans de vent masqués : ils se lisaient comme des barres blanches
     this.group.add(this.streakGroup);
 
     scene.fog = new THREE.Fog(0xf2a65e, 90, 430);
@@ -168,6 +179,7 @@ export class Sky {
     this.domeUniforms.uSunDir.value.set(sc[0], sc[1], sc[2]).normalize();
     this.domeUniforms.uSunColor.value.setHex(p.sun);
     this.domeUniforms.uSunGlow.value = SUN_GLOW[mode] ?? 0.5;
+    this.domeUniforms.uCloud.value = CLOUD_K[mode] ?? 0;
     this.sunMesh.material.color.setHex(p.sun).multiplyScalar(mode === 'golden' ? 1.35 : 1.1);
     this.sunMesh.visible = mode !== 'storm';
     this.sunMesh.position.copy(SUN_POS[mode] || SUN_POS.golden);
@@ -201,6 +213,7 @@ export class Sky {
     ).normalize();
     this.domeUniforms.uSunColor.value.copy(this.sun.color);
     this.domeUniforms.uSunGlow.value = lerp(SUN_GLOW[modeA] ?? 0.5, SUN_GLOW[modeB] ?? 0.5, k);
+    this.domeUniforms.uCloud.value = lerp(CLOUD_K[modeA] ?? 0, CLOUD_K[modeB] ?? 0, k);
     const hdrA = modeA === 'golden' ? 1.35 : 1.1;
     const hdrB = modeB === 'golden' ? 1.35 : 1.1;
     this.sunMesh.material.color.copy(this.sun.color).multiplyScalar(lerp(hdrA, hdrB, k));
@@ -215,6 +228,7 @@ export class Sky {
 
   update(dt, playerPos, windYaw = 0, windSpeedNorm = 0.5) {
     this.group.position.set(playerPos.x, 0, playerPos.z);
+    this.domeUniforms.uTime.value += dt;
     this.sunTarget.position.set(playerPos.x, 0, playerPos.z);
     this.sun.position.set(playerPos.x + this.sunMesh.position.x * 0.3, this.sunMesh.position.y * 0.4, playerPos.z + this.sunMesh.position.z * 0.3);
 

@@ -103,9 +103,9 @@
   <div id="touchControls">
     <div id="joystick"><div id="joystickNub"></div></div>
     <div id="touchButtons">
-      <button id="btnHorn" class="touchBtn" type="button">📣<small>Corne</small></button>
-      <button id="btnTurbo" class="touchBtn turboBtn" type="button">🍹<small>Turbo</small></button>
-      <button id="btnJump" class="touchBtn" type="button">🌊<small>Saut</small></button>
+      <button id="btnHorn" class="touchBtn" type="button">📣<small>Corne<kbd> H</kbd></small></button>
+      <button id="btnTurbo" class="touchBtn turboBtn" type="button">🍹<small>Turbo<kbd> Maj</kbd></small></button>
+      <button id="btnJump" class="touchBtn" type="button">🌊<small>Saut<kbd> Espace</kbd></small></button>
     </div>
   </div>
 
@@ -188,13 +188,13 @@
   </section>
 
   <!-- ============ FLASH HALLUCINATION INVADER ============ -->
-  <div id="invaderFlash" class="hidden"><div class="invaderFlashText">👾 TROP DE RHUM :<br>HALLUCINATION INVADER !</div></div>
+  <div id="invaderFlash" class="hidden"><div id="invaderFlashText" class="invaderFlashText">👾 TROP DE RHUM :<br>HALLUCINATION INVADER !</div></div>
 
   <!-- ============ MINI-JEU INVADERS (Easter egg) ============ -->
   <section id="invadersScreen" class="screen hidden">
     <div class="panel invadersPanel">
-      <h2 class="invadersTitle">👾 HALLUCINATION INVADER</h2>
-      <p class="tinyHint">Flèches / glisser pour piloter · Espace ou toucher maintenu pour tirer · Nettoie les 3 rangées !</p>
+      <h2 id="invadersTitle" class="invadersTitle">👾 HALLUCINATION INVADER</h2>
+      <p id="invadersHint" class="tinyHint">Flèches / glisser pour piloter · Espace ou toucher maintenu pour tirer · Nettoie les 3 rangées !</p>
       <canvas id="invadersCanvas" width="480" height="560"></canvas>
       <div id="invadersScore" class="finalStats"><span>👾 Invaders : 24</span></div>
       <button id="btnInvadersQuit" class="btnInstall" type="button">❌ Quitter l'hallucination</button>

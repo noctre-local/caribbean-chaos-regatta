@@ -184,6 +184,14 @@ export class AudioEngine {
     this._noise(0.06, 0.16, 1800, 0.01);
   }
 
+  krakenBump() { // Choc de la coque contre le Kraken : masse molle et énorme
+    this._tone(41, 0.5, 'sine', 0.5);
+    this._tone(78, 0.18, 'triangle', 0.34);
+    this._noise(0.35, 0.42, 300);
+    this._noise(0.12, 0.24, 1400, 0.01);
+    this._noise(0.7, 0.2, 700, 0.08);
+  }
+
   trick() { // Figure réussie sur la vague
     this._tone(523, 0.12, 'triangle', 0.3);
     this._tone(659, 0.12, 'triangle', 0.3, null, 0.09);

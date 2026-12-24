@@ -4,6 +4,35 @@ import { clamp, angleDiff } from './config.js';
 const $ = (id) => document.getElementById(id);
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+// Jauges : la couleur glisse en continu de l'état plein à l'orange, puis au rouge critique.
+// Pour chaque jauge : [niveau %, couleur de gauche, couleur de droite]
+const GAUGE = {
+  morale: [[75, [255, 93, 143], [255, 179, 200]], [45, [255, 140, 66], [255, 200, 110]], [15, [214, 24, 31], [255, 84, 60]]],
+  hull: [[75, [87, 200, 75], [182, 240, 154]], [45, [240, 160, 20], [255, 214, 70]], [15, [214, 24, 31], [255, 84, 60]]],
+  turbo: [[75, [255, 154, 31], [255, 210, 62]], [45, [255, 122, 26], [255, 170, 48]], [15, [200, 30, 30], [255, 84, 50]]]
+};
+function gaugeColors(stops, v) {
+  if (v >= stops[0][0]) return stops[0].slice(1);
+  for (let i = 0; i < stops.length - 1; i++) {
+    const a = stops[i], b = stops[i + 1];
+    if (v >= b[0]) {
+      const k = (a[0] - v) / (a[0] - b[0]);
+      return [1, 2].map((c) => a[c].map((x, n) => Math.round(x + (b[c][n] - x) * k)));
+    }
+  }
+  return stops[stops.length - 1].slice(1);
+}
+function paintGauge(bar, label, kind, value, override) {
+  const v = Math.round(value);
+  const key = override ? 'x' : v;
+  if (bar._gauge === key) return; // rien à repeindre
+  bar._gauge = key;
+  const [l, r] = gaugeColors(GAUGE[kind], v);
+  bar.style.background = override ? '' : `linear-gradient(90deg, rgb(${l}), rgb(${r}))`;
+  if (label) label.style.color = v < 45 ? `rgb(${r})` : '';
+  bar.classList.toggle('critical', !override && kind !== 'turbo' && v <= 15);
+}
+
 export class Hud {
   constructor() {
     this.moraleBar = $('moraleBar'); this.moraleVal = $('moraleVal');
@@ -40,10 +69,13 @@ export class Hud {
 
   update(o) {
     this.moraleBar.style.width = o.morale + '%';
+    paintGauge(this.moraleBar, this.moraleVal, 'morale', o.morale, !!o.mutiny);
     this.moraleVal.textContent = Math.round(o.morale) + '%';
     this.hullBar.style.width = o.hull + '%';
+    paintGauge(this.hullBar, this.hullVal, 'hull', o.hull, false);
     this.hullVal.textContent = Math.round(o.hull) + '%';
     this.turboBar.style.width = o.turbo + '%';
+    paintGauge(this.turboBar, this.turboVal, 'turbo', o.turbo, false);
     this.turboVal.textContent = Math.round(o.turbo) + '%';
     this.scoreVal.textContent = o.score.toLocaleString('fr-FR');
     this.comboVal.textContent = 'COMBO ×' + o.combo;

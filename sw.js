@@ -1,5 +1,5 @@
 /* CARIBBEAN CHAOS REGATTA — Service Worker */
-const CACHE = 'ccr-v19';
+const CACHE = 'ccr-v28';
 const ASSETS = [
   './',
   './index.html',
@@ -31,10 +31,17 @@ const ASSETS = [
   './assets/audio/foghorn.mp3',
   './assets/audio/dammafra-seagulls-435999.mp3',
   './src/main.js',
+  './src/arcade.js',
+  './src/chiptune.js',
+  './src/invaders.js',
+  './src/caleEnVrac.js',
   './src/config.js',
   './src/weather.js',
   './src/audio.js',
   './src/sea.js',
+  './src/oceanTextures.js',
+  './src/foamMap.js',
+  './src/splash.js',
   './src/sky.js',
   './src/boatFactory.js',
   './src/world.js',

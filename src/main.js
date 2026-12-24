@@ -5,13 +5,15 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { BOATS, clamp, lerp, angleDiff } from './config.js';
+import { BOATS, clamp, lerp, angleDiff, swellHop, HOP_GRAVITY } from './config.js';
 import { fetchWeather, effectiveSky, weatherBadgeText } from './weather.js';
 import { AudioEngine } from './audio.js';
 import { Sea } from './sea.js';
 import { Sky } from './sky.js';
-import { createBoat, updateBoatAnimations, updateSailAnimation, setRimLight, setWetness, createWakeMesh, SplashParticles } from './boatFactory.js';
+import { createBoat, updateBoatAnimations, updateSailAnimation, setRimLight, setWetness, createWakeMesh } from './boatFactory.js';
+import { WaterSplash } from './splash.js';
 import { InvadersMinigame } from './invaders.js';
+import { CaleEnVracMinigame } from './caleEnVrac.js';
 import { World } from './world.js';
 import { Controls } from './controls.js';
 import { Hazards, MUTINY_BANNERS } from './hazards.js';
@@ -78,9 +80,9 @@ let fpsEma = 60;
 let lowFpsTimer = 0;
 function rebuildSea(segments) {
   scene.remove(sea.mesh);
-  sea.mesh.geometry.dispose();
-  sea.material.dispose();
+  sea.dispose();
   sea = new Sea(scene, segments);
+  for (const k of ['uTopColor', 'uHorizonColor', 'uSunColor', 'uSunDir', 'uSunK']) splash.u[k].value = sea.uniforms[k].value, splash.points.material.uniforms[k] = sea.uniforms[k];
   sea.setMode(skyParams.sky);
   currentSeaSegments = segments;
 }
@@ -112,9 +114,115 @@ sky.onFlash = () => { if (audio.ctx) audio.thunder(); vibrate(45); };
 // Sillage en V shader + particules d'éclaboussures d'étrave (boatFactory)
 const wake = createWakeMesh();
 scene.add(wake);
-const splash = new SplashParticles(scene);
-world.onSplash = (x, y, z) => splash.spawn(x, y, z, Math.sin(player.yaw), -Math.cos(player.yaw), 5, 0.8);
-const minigame = new InvadersMinigame($('invadersCanvas'), audio, $('invadersScore'));
+const splash = new WaterSplash(scene, sea.uniforms, IS_MOBILE ? 800 : 1500);
+// Dauphins : gerbe à la sortie, plongeon plus lourd, écume au passage
+world.onDolphin = (kind, x, y, z, vx, vz) => {
+  if (kind === 'swim') { sea.foam.stamp(x, z, 0.9, 0.7, 0.5, 0.5); return; }
+  const dive = kind === 'in';
+  splash.burst(x, y, z, dive ? 0.85 : 0.55, dive ? 7.2 : 4.8, vx, vz, dive ? (IS_MOBILE ? 26 : 46) : (IS_MOBILE ? 14 : 24));
+  sea.foam.ripple(x, z, dive ? 1.9 : 1.3, dive ? 1 : 0.7);
+};
+
+// Kraken : l'eau bouillonne autour de lui, explose quand il surgit, frappe ou replonge
+const krakenFx = { y: 0, timer: 0, wasOut: false, wasSinking: false };
+function updateKrakenWater(dt, t) {
+  const K = world.kraken;
+  if (!K || !K.mesh.visible || dt <= 0) { krakenFx.wasOut = false; krakenFx.wasSinking = false; krakenFx.y = -7; return; }
+  const m = K.mesh.position, wh = sea.sample(m.x, m.z, t, waveAmp), n = IS_MOBILE ? 0.5 : 1;
+  const vy = (m.y - krakenFx.y) / dt; krakenFx.y = m.y;
+  const top = m.y + (K.bodyH || 9) - 0.5 - wh; // hauteur émergée
+  const br = K.bodyR || 4.7;
+  if (top > 0) {
+    const force = clamp(0.45 + Math.abs(vy) * 0.25, 0.45, 1.15);
+    sea.foam.stamp(m.x, m.z, br + 0.5, force, 0.3, 1);
+    for (let i = 0; i < 2; i++) { // remous irréguliers sur le pourtour
+      const a = Math.random() * 6.283, r = br * (0.75 + Math.random() * 0.6);
+      sea.foam.stamp(m.x + Math.cos(a) * r, m.z + Math.sin(a) * r, 1 + Math.random() * 1.6, force, 0.7, 0.8);
+    }
+    krakenFx.timer -= dt;
+    if (krakenFx.timer <= 0) {
+      const moving = Math.abs(vy) > 0.6;
+      krakenFx.timer = moving ? 0.16 : 0.55;
+      const a = Math.random() * 6.283;
+      splash.burst(m.x + Math.cos(a) * 3.4, wh, m.z + Math.sin(a) * 3.4, moving ? 1.6 : 0.9, moving ? 7.5 : 4, 0, 0, Math.round((moving ? 30 : 14) * n));
+      if (moving || Math.random() < 0.4) sea.foam.ripple(m.x, m.z, moving ? 6 : 4.5, moving ? 1 : 0.55);
+    }
+  }
+  if (top > 0 && !krakenFx.wasOut) { // la surface explose
+    krakenFx.wasOut = true;
+    splash.burst(m.x, wh, m.z, 3.8, 16, 0, 0, Math.round(190 * n));
+    sea.foam.ripple(m.x, m.z, 8, 1.1);
+  }
+  if (K.sinking && !krakenFx.wasSinking) { // il replonge, avec une lame vers le bateau
+    const bx = player.group.position.x - m.x, bz = player.group.position.z - m.z, d = Math.hypot(bx, bz) || 1;
+    splash.burst(m.x + (bx / d) * 4, wh, m.z + (bz / d) * 4, 3, 10, (bx / d) * 9, (bz / d) * 9, Math.round(130 * n));
+    sea.foam.ripple(m.x, m.z, 9, 1.1);
+  }
+  krakenFx.wasSinking = K.sinking;
+}
+
+// Coque : lame d'étrave des deux bords, bouillon de poupe, gerbe quand l'étrave retombe dans un creux
+const hullFx = { bow: 0, spray: 0, slam: 0, pitch: 0, x: 0, z: 0 };
+function updateHullWater(dt, t, boost) {
+  if (dt <= 0) return;
+  const p = player.group.position, dir = forwardDir(player.yaw), right = rightDir(dir), sp = player.speed;
+  const sf = clamp(sp / 16, 0, 1.4);
+  const pitch = player.group.rotation.x, rate = (pitch - hullFx.pitch) / dt; hullFx.pitch = pitch;
+  hullFx.slam -= dt;
+  if (player.airborne || sf < 0.08) return;
+  const st = -3.4; // poupe
+  // sillage continu même quand les images sont espacées : on remplit le chemin parcouru
+  const sx = p.x + dir.x * st, sz = p.z + dir.z * st, gap = Math.hypot(sx - hullFx.x, sz - hullFx.z);
+  const steps = gap > 12 ? 1 : Math.max(1, Math.ceil(gap / 0.8));
+  for (let i = 1; i <= steps; i++) {
+    const f = i / steps, qx = gap > 12 ? sx : hullFx.x + (sx - hullFx.x) * f, qz = gap > 12 ? sz : hullFx.z + (sz - hullFx.z) * f;
+    sea.foam.stamp(qx, qz, 1.45 + 0.4 * boost, Math.min(1.05, 0.38 + sf * 0.5 + boost * 0.22), 0.25, Math.min(1, 0.3 + sf));
+  }
+  hullFx.x = sx; hullFx.z = sz;
+  for (const o of [-1, 1]) sea.foam.stamp(p.x + right.x * o * 1.2 + dir.x * 0.6, p.z + right.z * o * 1.2 + dir.z * 0.6, 0.85, 0.5 * sf + 0.12, 0.3 * sf, 0.4 * sf);
+  hullFx.bow -= dt * Math.max(sp, 3);
+  for (let back = 0; hullFx.bow <= 0 && back < 6; back++) { // une lame tous les 1,1 m parcourus
+    hullFx.bow += 1.1;
+    const bk = 3.1 - back * 1.1;
+    for (const o of [-1, 1]) {
+      const out = sp * 0.24 + 0.5;
+      sea.foam.bowWave(p.x + dir.x * bk + right.x * o * 0.8, p.z + dir.z * bk + right.z * o * 0.8,
+        right.x * o * out + dir.x * sp * 0.12, right.z * o * out + dir.z * sp * 0.12, Math.min(1, 0.25 + sf * 0.75));
+    }
+  }
+  const bx = p.x + dir.x * 3.5, bz = p.z + dir.z * 3.5, by = sea.sample(bx, bz, t, waveAmp);
+  hullFx.spray -= dt;
+  if (sp > 5 && hullFx.spray <= 0) {
+    hullFx.spray = 0.07;
+    for (const o of [-1, 1]) splash.sheet(bx, by + 0.1, bz, right.x * o, right.z * o, dir.x, dir.z, sp, 0.55 + 0.45 * sf + boost * 0.3, IS_MOBILE ? 1 : 3);
+  }
+  if (rate < -0.2 && sp > 7 && hullFx.slam <= 0) {
+    hullFx.slam = 1.1;
+    const pw = clamp(-rate * 2.2, 0.7, 1.5);
+    for (const o of [-1, 1]) splash.sheet(bx, by + 0.1, bz, right.x * o, right.z * o, dir.x, dir.z, sp, 1.3 * pw, IS_MOBILE ? 14 : 30);
+    sea.foam.ripple(bx, bz, 2.4, 0.8 * pw);
+  }
+}
+// Deux hallucinations en alternance ; la prochaine est retenue d'une partie à l'autre
+const TRIPS = {
+  invaders: {
+    game: new InvadersMinigame($('invadersCanvas'), audio, $('invadersScore')),
+    title: '👾 HALLUCINATION INVADER', flash: '👾 TROP DE RHUM :<br>HALLUCINATION INVADER !',
+    hint: 'Flèches / glisser pour piloter · Espace ou toucher maintenu pour tirer · Bats l\'armada, puis le Kraken !'
+  },
+  cale: {
+    game: new CaleEnVracMinigame($('invadersCanvas'), audio, $('invadersScore')),
+    title: '🌊 CALE EN VRAC', flash: '🌊 LA CALE PREND L\'EAU :<br>CALE EN VRAC !',
+    hint: IS_MOBILE ? 'Glisse pour déplacer · touche pour tourner · balaie vers le bas pour lâcher · 5 rangées pour sauver la cale !'
+      : '← → déplacer · ↑ tourner · ↓ accélérer · Espace lâcher · 5 rangées pour sauver la cale !'
+  }
+};
+let trip = 'invaders';
+try { trip = localStorage.getItem('ccr_trip') === 'cale' ? 'cale' : 'invaders'; } catch (e) { /* stockage indisponible */ }
+const forcedTrip = new URLSearchParams(window.location.search).get('trip');
+if (TRIPS[forcedTrip]) trip = forcedTrip;
+world.setTrip(trip);
+const minigame = { start: (cb) => TRIPS[trip].game.start(cb), stop: () => TRIPS[trip].game.stop(), quit: () => TRIPS[trip].game.quit() };
 
 // Halo lumineux Turbo Rhum sous la coque (Boost : déjaugeage) — dégradé radial doux
 const haloCanvas = document.createElement('canvas');
@@ -159,8 +267,16 @@ const player = {
   airborne: false,
   airtime: 0,
   trickRot: 0,
-  trickRate: 0
+  trickRate: 0,
+  hop: false,        // en l'air grâce à la houle (trajectoire balistique réelle)
+  hopY: 0,
+  hopPitch: 0,
+  swell: { climb: 0, rest: 0 },
+  kickX: 0, kickZ: 0, // élan de rebond après un choc
+  roll: 0,            // coup de gîte, amorti
+  krakenHurt: 0
 };
+let hitStop = 0;        // arrêt sur image très bref à l'impact
 player.group.rotation.order = 'YXZ';
 scene.add(player.group);
 
@@ -177,7 +293,6 @@ let currentTrimOpt = 0.65; // écoute optimale selon l'allure (zone verte du sli
 let prevTrimInZone = false;
 let prevInSiren = false;
 let finishTriggered = false; // ligne Pigeon Point (3 000 m) franchie cette run
-let splashTimer = 0;      // cadence des éclaboussures d'étrave
 let sailSnapTimer = 0;    // cadence du claquement de faseyement
 let cameraMode = 0;       // 0 = poursuite arcade, 1 = poste de barre, 2 = drone/régate
 let pausedFrom = 'playing'; // état repris après la pause
@@ -422,6 +537,8 @@ function resetRun() {
   shake = 0; sinking = 0; lastRingAt = -99;
   player.yaw = 0; player.speed = 6;
   player.vy = 0; player.jumpY = 0; player.airborne = false; player.trickRot = 0;
+  player.hop = false; player.hopPitch = 0; player.swell.climb = 0; player.swell.rest = 0;
+  player.kickX = player.kickZ = player.roll = player.krakenHurt = 0; hitStop = 0;
   player.group.position.set(0, 0, 0);
   player.group.rotation.set(0, 0, 0);
   world.reset(0);
@@ -473,6 +590,11 @@ function startInvaderHallucination() {
   state = 'invaders';
   document.body.classList.remove('playing'); // libère le scroll tactile du panneau mini-jeu
   invaderFlashT = 1.2;
+  $('invadersTitle').textContent = TRIPS[trip].title;
+  $('invadersTitle').classList.toggle('aqua', trip === 'cale');
+  $('invadersHint').textContent = TRIPS[trip].hint;
+  $('invaderFlashText').innerHTML = TRIPS[trip].flash;
+  for (const el of [audio.music, audio.musicB, audio.ocean]) if (el) { clearInterval(el._fadeTimer); el.pause(); } // place à la musique 8-bits
   $('invaderFlash').classList.remove('hidden');
   audio.mutiny();
   vibrate([60, 30, 60]);
@@ -483,11 +605,19 @@ function endInvaderHallucination(won) {
   $('invaderFlash').classList.add('hidden');
   controls.keys.clear();
   controls.clearQueues();
+  if (audio.musicEnabled) audio.playMusic();
+  // L'autre hallucination attend plus loin sur le parcours
+  trip = trip === 'invaders' ? 'cale' : 'invaders';
+  try { localStorage.setItem('ccr_trip', trip); } catch (e) { /* ignore */ }
+  world.setTrip(trip);
+  world.invader.collected = false;
+  world.invader.mesh.visible = true;
+  world.respawnAhead(world.invader.mesh, player.group.position.z, 750, 1000);
   if (won) {
     stats.score += 1500;
     hazards.restoreMorale();
-    hud.popup('👾 Hallucination vaincue ! +1500 pts', 'cyan');
-    hud.banner('👾 HALLUCINATION TERMINÉE', 'Moral restauré à 100 % — on reprend la course !', 2000, true);
+    hud.popup('🏆 Hallucination vaincue ! +1500 pts', 'cyan');
+    hud.banner('🏆 HALLUCINATION TERMINÉE', 'Moral restauré à 100 % — on reprend la course !', 2000, true);
     vibrate(70);
   }
   document.body.classList.add('playing');
@@ -694,7 +824,7 @@ function updateWake(t, boost = 0) {
   wake.scale.set(0.85 + sf * 0.35 + boost * 0.3, 1, 0.9 + sf * 0.4 + boost * 0.4);
   const wu = wake.material.uniforms;
   wu.uTime.value = t;
-  wu.uIntensity.value = player.airborne ? 0.12 : 0.3 + sf * 0.55 + boost * 0.5;
+  wu.uIntensity.value = 0; // le sillage est désormais dessiné dans l'eau (sea.js) et suit la houle
   // Halo lumineux sous la coque en Boost (effet déjaugeage / hydrofoil)
   const hx = p.x - dir.x * 1.2;
   const hz = p.z - dir.z * 1.2;
@@ -912,7 +1042,26 @@ function updatePlaying(dt, t) {
 
   // Saut / figure sur la vague
   const jumpPressed = controls.consumeJump();
+  // Décollage naturel sur la houle : dépend de la vitesse, de la vague et du bateau
+  if (!player.airborne && !isCountdown && !jumpPressed) {
+    const lift = swellHop(player.swell, boat, p.x, p.z, dir.x, dir.z, player.speed, t, waveAmp, dt);
+    if (lift > 0) {
+      player.hop = player.airborne = true;
+      player.vy = lift;
+      player.hopY = sea.sample(p.x, p.z, t, waveAmp);
+      player.hopPitch = player.group.rotation.x;
+      player.airtime = player.trickRot = player.trickRate = 0;
+      for (const o of [-1, 1]) splash.sheet(p.x, player.hopY, p.z, -dir.z * o, dir.x * o, dir.x, dir.z, player.speed, 0.9, IS_MOBILE ? 8 : 18);
+    }
+  }
+  // Appuyer sur Saut en plein vol : coup de rein et figure complète
+  if (jumpPressed && player.hop && player.trickRate === 0) {
+    player.vy = Math.max(player.vy, 0) + boat.jump * 0.55;
+    player.trickRate = (Math.PI * 2) / Math.max(0.7, (1.9 * player.vy) / HOP_GRAVITY);
+    audio.splash();
+  }
   if (jumpPressed && !player.airborne && player.speed > 3) {
+    player.hop = false;
     player.airborne = true;
     player.vy = boat.jump;
     player.airtime = 0;
@@ -922,13 +1071,35 @@ function updatePlaying(dt, t) {
   }
   if (player.airborne) {
     player.airtime += dt;
-    player.vy -= 20 * dt;
-    player.jumpY += player.vy * dt;
+    if (player.hop) {
+      // Trajectoire dans l'espace : c'est la vague qui se dérobe sous la coque
+      player.vy -= HOP_GRAVITY * dt;
+      player.hopY += player.vy * dt;
+      player.jumpY = player.hopY - sea.sample(p.x, p.z, t, waveAmp);
+    } else {
+      player.vy -= 20 * dt;
+      player.jumpY += player.vy * dt;
+    }
     player.trickRot += player.trickRate * dt;
     if (player.jumpY <= 0) {
       player.jumpY = 0;
       player.airborne = false;
-      if (player.airtime > 0.4 && player.trickRot > Math.PI * 1.3) {
+      const hopped = player.hop;
+      player.hop = false;
+      if (hopped && player.trickRate === 0) {
+        // Réception : plus le bateau est lourd et tombe vite, plus la gerbe est grosse
+        const hit = clamp(-player.vy / 7, 0.25, 1.3), mass = 1.5 - boat.hop * 0.55;
+        const wy = sea.sample(p.x, p.z, t, waveAmp);
+        if (player.airtime > 0.3) {
+          audio.splash();
+          splash.burst(p.x + dir.x * 1.5, wy, p.z + dir.z * 1.5, 1.7 * mass, 6.5 * hit * mass, dir.x * player.speed * 0.6, dir.z * player.speed * 0.6, Math.round((IS_MOBILE ? 34 : 80) * hit));
+          for (const o of [-1, 1]) splash.sheet(p.x + dir.x * 2.5, wy + 0.1, p.z + dir.z * 2.5, -dir.z * o, dir.x * o, dir.x, dir.z, player.speed, 1.5 * hit * mass, IS_MOBILE ? 12 : 26);
+          sea.foam.ripple(p.x, p.z, 3.4 * mass, 0.6 + 0.5 * hit);
+          shake = Math.max(shake, 0.22 * hit * mass);
+          vibrate(Math.round(18 * hit * mass));
+        }
+        if (player.airtime > 1) hud.popup(`🌊 ${player.airtime.toFixed(1).replace('.', ',')} s de vol !`, 'cyan');
+      } else if (player.airtime > 0.4 && player.trickRot > Math.PI * 1.3) {
         const pts = 150 * combo;
         combo = Math.min(5, combo + 1); comboTimer = 5;
         stats.maxCombo = Math.max(stats.maxCombo, combo);
@@ -937,10 +1108,12 @@ function updatePlaying(dt, t) {
         hud.popup(`🌊 FIGURE ! +${pts}`, 'cyan');
         audio.trick();
         vibrate(25);
-        splash.spawn(p.x, sea.sample(p.x, p.z, t, waveAmp) + 0.4, p.z, dir.x, dir.z, 16, 1.5);
+        splash.spawn(p.x, sea.sample(p.x, p.z, t, waveAmp) + 0.4, p.z, dir.x, dir.z, 26, 1.7);
+        sea.foam.ripple(p.x, p.z, 4.5, 1.1);
       } else {
         audio.splash();
-        splash.spawn(p.x, sea.sample(p.x, p.z, t, waveAmp) + 0.4, p.z, dir.x, dir.z, 10, 1.1);
+        splash.spawn(p.x, sea.sample(p.x, p.z, t, waveAmp) + 0.4, p.z, dir.x, dir.z, 18, 1.4);
+        sea.foam.ripple(p.x, p.z, 3.6, 1);
         if (player.airtime > 0.25) hud.popup('🌊 Splash !');
       }
     }
@@ -950,6 +1123,23 @@ function updatePlaying(dt, t) {
   // Boost : cabrage léger de la proue (déjaugeage), ajouté à la figure en vol
   const extraPitch = (player.airborne ? -player.trickRot : 0) + boostBlendSmooth * 0.055;
   orientBoat(t, extraPitch, player.airborne ? 0 : currentHeel - steer * 0.08);
+
+  // En vol sur la houle : l'étrave garde son élan, puis pique vers l'eau ; retour souple à la réception
+  const waterPitch = player.group.rotation.x + (player.airborne ? player.trickRot : 0);
+  if (player.hop) {
+    player.hopPitch = lerp(player.hopPitch, clamp(player.vy * 0.055, -0.38, 0.34), 1 - Math.exp(-dt * 5));
+    player.group.rotation.x = player.hopPitch - player.trickRot;
+    player.group.rotation.z = currentHeel * 0.8 - steer * 0.12;
+  } else if (!player.airborne) {
+    const gap = player.hopPitch - waterPitch;
+    player.hopPitch = Math.abs(gap) > 0.02 && player.swell.rest > 0.3 ? waterPitch + gap * Math.exp(-dt * 9) : waterPitch;
+    player.group.rotation.x = player.hopPitch;
+  }
+
+  if (Math.abs(player.roll) > 0.005) { // la coque roule sous le choc, puis se redresse
+    player.group.rotation.z += player.roll * Math.cos(t * 9);
+    player.roll *= Math.exp(-dt * 2.4);
+  }
 
   // Le Pen Duick : l'équipage déprime sans anneaux de rhum
   if (boat.moraleDryPenalty && !mutiny && now - lastRingAt > boat.moraleDryDelay) {
@@ -1012,6 +1202,49 @@ function updatePlaying(dt, t) {
     }
   }
 
+  // --- Kraken : corps solide ---
+  if (Math.abs(player.kickX) + Math.abs(player.kickZ) > 0.05) {
+    p.x += player.kickX * dt; p.z += player.kickZ * dt;
+    const f = Math.exp(-dt * 2.6);
+    player.kickX *= f; player.kickZ *= f;
+  }
+  player.krakenHurt -= dt;
+  const body = world.krakenBody(t, waveAmp);
+  if (body && player.jumpY < 7) {
+    const kx = p.x - body.x, kz = p.z - body.z, kd = Math.hypot(kx, kz) || 0.01, reach = body.radius + 2.7;
+    if (kd < reach) {
+      const nx = kx / kd, nz = kz / kd;
+      p.x = body.x + nx * reach; p.z = body.z + nz * reach; // on ne traverse jamais
+      const into = -(dir.x * nx + dir.z * nz) * player.speed - (player.kickX * nx + player.kickZ * nz);
+      if (into > 1.5) {
+        const mass = 1.5 - boat.hop * 0.55, force = clamp(into / 13, 0.3, 1.4);
+        // rebond : le bateau léger repart loin, le lourd encaisse et repousse davantage le monstre
+        const back = (4 + into * 0.75) / mass;
+        player.kickX = nx * back; player.kickZ = nz * back;
+        player.speed *= 0.15;
+        const side = Math.sign(dir.x * nz - dir.z * nx) || 1;
+        player.yaw += -side * 0.5 * force; // l'étrave ripe du côté où on glisse
+        player.roll = side * 0.6 * force;
+        world.joltKraken(-nx, -nz, force * mass);
+        hitStop = 0.05 + 0.06 * force;
+        shake = Math.max(shake, 0.7 + 0.8 * force);
+        audio.krakenBump();
+        vibrate([Math.round(70 * force), 30, 50]);
+        const ix = p.x - nx * 2.6, iz = p.z - nz * 2.6, iy = sea.sample(ix, iz, t, waveAmp);
+        splash.burst(ix, iy, iz, 2.2, 7 + 6 * force, nx * 6, nz * 6, Math.round((IS_MOBILE ? 45 : 110) * force));
+        sea.foam.ripple(ix, iz, 5.5, 1.1);
+        hud.popup('💥 CHOC avec le Kraken !', 'pink');
+        if (player.krakenHurt <= 0) {
+          player.krakenHurt = 4;
+          stats.bumps++;
+          const res = hazards.damage(Math.round(boat.hullLoss * 0.35 * force), 8, now);
+          if (res === 'kraken') { gameOver('kraken'); return; }
+          if (res === 'mutiny') onMutiny();
+        }
+      }
+    }
+  }
+
   // --- Collisions rochers & îles + frôlages ---
   let nearRock = false;
   const checkObstacle = (obs, isRock) => {
@@ -1067,13 +1300,7 @@ function updatePlaying(dt, t) {
   updateWake(t, boostBlendSmooth);
 
   // Éclaboussures d'étrave quand le bateau fend les vagues à pleine vitesse
-  splashTimer -= dt;
-  if (player.speed > 8 && !player.airborne && splashTimer <= 0) {
-    splashTimer = 0.16;
-    const bx = p.x + dir.x * 4.3;
-    const bz = p.z + dir.z * 4.3;
-    splash.spawn(bx, sea.sample(bx, bz, t, waveAmp) + 0.4, bz, dir.x, dir.z, 3, 0.8);
-  }
+  // (gérées par updateHullWater, une fois par image)
 
   // Caméra : 3 vues commutables (C / 🎥), transitions lissées par lerp (+ FOV turbo, shake)
   const right = rightDir(dir);
@@ -1194,6 +1421,9 @@ function animate() {
   const dt = Math.min(rawDt, 0.15);
   const t = clock.elapsedTime;
 
+  // Mini-jeu ouvert : la mer 3D reste figée derrière, toute la puissance va au jeu et à sa musique
+  if (state === 'invaders' && invaderFlashT <= 0) return;
+
   // Qualité auto : si les FPS restent < 40 durablement, dégrade bloom puis résolution
   if (rawDt > 0) fpsEma = lerp(fpsEma, 1 / rawDt, 0.04);
   if (qualityMode === 'auto' && state === 'playing' && fpsEma < 40) {
@@ -1210,6 +1440,13 @@ function animate() {
         composer.setPixelRatio(1.25);
         composer.setSize(window.innerWidth, window.innerHeight);
         hud.popup('⚙️ Qualité auto : résolution réduite', 'cyan');
+      } else if (autoDegradeLevel === 2) {
+        autoDegradeLevel = 3;
+        if (currentSeaSegments > 96) rebuildSea(96);
+        renderer.setPixelRatio(1);
+        composer.setPixelRatio(1);
+        composer.setSize(window.innerWidth, window.innerHeight);
+        hud.popup('⚙️ Qualité auto : mer allégée', 'cyan');
       }
     }
   } else {
@@ -1222,12 +1459,15 @@ function animate() {
 
   waveAmp = lerp(waveAmp, waveAmpTarget * (1 + difficultyLevel() * 0.55), 1 - Math.exp(-dt * 1.5));
   sea.update(t, waveAmp, player.group.position.x, player.group.position.z);
+  sea.setSirens(world.sirens, skyParams.sky === 'storm');
+  sea.setCalm(world.getCalmSpots(player.group.position));
   sea.setFoamSpots(world.getFoamSpots(player.group.position));
 
   // Vent du moment : alizés + variation lente, forcé par la distance (difficulté) + force réelle
   currentWindYaw = -2.35 + Math.sin(t * 0.013) * 0.35 + difficultyLevel() * Math.sin(t * 0.007 + 1.7) * 0.9;
   currentWindNorm = weatherData ? clamp(weatherData.windKmh / 24, 0.2, 1.8) : (ambianceMode === 'storm' ? 1.3 : 0.7);
   if (ambianceMode === 'cycle') updateCycleAmbiance(t);
+  sea.setWind(currentWindYaw, currentWindNorm);
   const lightningAmt = sky.update(dt, player.group.position, currentWindYaw, currentWindNorm);
   sea.setSunDirection(_sunDir.copy(sky.sun.position).sub(player.group.position).normalize());
   flashEl.style.opacity = lightningAmt > 0.03 ? (lightningAmt * 0.55).toFixed(2) : '0';
@@ -1244,7 +1484,8 @@ function animate() {
 
   // Accumulation jusqu'à 0,15 s en sous-pas fixes de 1/60 : même vitesse de jeu
   // sur PC 144 Hz et mobile 30 FPS (le temps réel excédentaire est abandonné, pas rattrapé en slow-mo).
-  if (state === 'paused') {
+  if (hitStop > 0) hitStop -= rawDt;
+  if (state === 'paused' || hitStop > 0) {
     accumulator = 0;
   } else {
     accumulator += dt;
@@ -1263,7 +1504,7 @@ function animate() {
     updateSailAnimation(player.model, t, windNorm, state === 'playing' && turboActive, dt, currentLuff);
     setRimLight(skyParams.sky, t);
     setWetness(skyParams.rain * 0.9);
-    splash.update(dt);
+    if (state !== 'paused') splash.update(dt);
     // Bruit d'eau contre la coque, modulé par la vitesse (atténué en plein saut)
     audio.setWater(state === 'playing' ? player.speed / cfg().maxSpeed : 0, player.airborne ? 1 : 0);
     // Houle océanique longue : s'amplifie face au vent / en tempête, calme en pleine vitesse
@@ -1281,6 +1522,29 @@ function animate() {
       if (state === 'playing') audio.gullCry();
     }
   }
+  // La caméra contourne aussi le Kraken au lieu de passer au travers
+  const kb = world.krakenBody(t, waveAmp);
+  if (kb) {
+    const cx = camera.position.x - kb.x, cz = camera.position.z - kb.z, cd = Math.hypot(cx, cz) || 0.01;
+    if (cd < 9) { camera.position.x += (cx / cd) * (9 - cd); camera.position.z += (cz / cd) * (9 - cd); }
+  }
+
+  // Contacts avec l'eau, puis mise à jour de la carte d'écume lue par la mer
+  const wdt = state === 'paused' || state === 'invaders' ? 0 : dt;
+  updateHullWater(state === 'gameover' ? 0 : wdt, t, boostBlendSmooth);
+  updateKrakenWater(wdt, t);
+  if (wdt > 0) for (const b of world.buoys) {
+    const q = b.mesh.position;
+    if (Math.abs(q.x - player.group.position.x) < 55 && Math.abs(q.z - player.group.position.z) < 55) sea.foam.stamp(q.x, q.z, 1.5, 0.5, 0.5, 0.2, 0.4);
+  }
+  if (wdt > 0) for (const s of world.sirens) {
+    const q = s.mesh.position;
+    if (Math.abs(q.x - player.group.position.x) < 55 && Math.abs(q.z - player.group.position.z) < 55) sea.foam.stamp(q.x, q.z, 3.1, 0.75, 0.35, 0.7);
+  }
+  sea.foam.render(renderer, wdt, t, player.group.position.x, player.group.position.z);
+
+  // Avec la longue houle, la caméra ne doit jamais passer sous une crête
+  camera.position.y = Math.max(camera.position.y, sea.sample(camera.position.x, camera.position.z, t, waveAmp) + 1.4);
   composer.render();
 }
 applyQuality(qualityMode);

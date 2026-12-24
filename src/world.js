@@ -105,11 +105,13 @@ export class World {
       );
       rim.rotation.x = Math.PI / 2;
       g.add(rim);
+      disc.visible = rim.visible = false; // la zone est dessinée dans l'eau par sea.js (setSirens)
       // Halo lumineux (actif surtout en Tempête Électrique, voir update)
       const haloMat = new THREE.MeshBasicMaterial({ color: 0xff4fa3, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
       const halo = new THREE.Mesh(new THREE.CircleGeometry(radius * 1.3, 28), haloMat);
       halo.rotation.x = -Math.PI / 2;
       halo.position.y = 0.16;
+      halo.visible = false;
       g.add(halo);
       // Rayon lumineux vertical visible de loin dans la brume
       const beamMat = new THREE.MeshBasicMaterial({ color: 0xff4fa3, transparent: true, opacity: 0.1, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
@@ -126,13 +128,15 @@ export class World {
         notes.push({ spr, phase: (n / 4) * Math.PI * 2, speed: rand(0.5, 0.9), radius: rand(3, 4.6), height: rand(3.2, 6) });
       }
       // Récif central vers lequel les sirènes attirent le bateau
+      const reefGroup = new THREE.Group();
+      g.add(reefGroup);
       for (let j = 0; j < 4; j++) {
         const reef = new THREE.Mesh(new THREE.ConeGeometry(rand(0.8, 1.6), rand(1.6, 3), 6), std(0x7a4a63));
         reef.position.set(rand(-3, 3), 0.6, rand(-3, 3));
-        g.add(reef);
+        reefGroup.add(reef);
       }
       this.group.add(g);
-      this.sirens.push({ mesh: g, discMat, haloMat, beamMat, notes, radius, phase: rand(0, Math.PI * 2), model: null });
+      this.sirens.push({ mesh: g, reef: reefGroup, discMat, haloMat, beamMat, notes, radius, phase: rand(0, Math.PI * 2), model: null });
     }
 
     // Bouées délimitant le chenal (x = ±38, tous les 55 m)
@@ -369,7 +373,13 @@ export class World {
     const fwGeo = new THREE.BufferGeometry();
     fwGeo.setAttribute('position', new THREE.BufferAttribute(this._fwPos, 3));
     fwGeo.setAttribute('color', new THREE.BufferAttribute(this._fwCol, 3));
-    const fwMat = new THREE.PointsMaterial({ size: 0.6, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    const fc = document.createElement('canvas');
+    fc.width = fc.height = 32;
+    const fx = fc.getContext('2d');
+    const fg = fx.createRadialGradient(16, 16, 1, 16, 16, 15);
+    fg.addColorStop(0, 'rgba(255,255,255,1)'); fg.addColorStop(1, 'rgba(255,255,255,0)');
+    fx.fillStyle = fg; fx.fillRect(0, 0, 32, 32);
+    const fwMat = new THREE.PointsMaterial({ size: 0.9, map: new THREE.CanvasTexture(fc), vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     this._fwPoints = new THREE.Points(fwGeo, fwMat);
     this._fwPoints.frustumCulled = false;
     this._fwPoints.renderOrder = 4;
@@ -448,6 +458,25 @@ export class World {
       this._fwPoints.geometry.attributes.position.needsUpdate = true;
       this._fwPoints.geometry.attributes.color.needsUpdate = true;
     }
+  }
+
+  // Jeu qui attend le bateau : l'Invader voxel, ou un lot de caisses néon pour Cale en vrac
+  setTrip(kind) {
+    const m = this.invader.mesh;
+    if (!this._aquaLot) {
+      this._aquaVoxels = [...m.children];
+      this._aquaLot = new THREE.Group();
+      const geo = new THREE.BoxGeometry(1.7, 1.7, 1.7), edge = new THREE.EdgesGeometry(geo);
+      [[-1, -1, 0x2ec4d6], [0, -1, 0x2ec4d6], [1, -1, 0x2ec4d6], [-1, 0, 0xffb02e], [-1, 1, 0xffb02e], [1, 1, 0xff6b9d], [1, 0, 0xff6b9d]].forEach(([x, y, c]) => {
+        const box = new THREE.Mesh(geo, std(c, { emissive: c, emissiveIntensity: 0.7, roughness: 0.4 }));
+        box.position.set(x * 1.8, y * 1.8, 0);
+        box.add(new THREE.LineSegments(edge, new THREE.LineBasicMaterial({ color: 0xffffff })));
+        this._aquaLot.add(box);
+      });
+      m.add(this._aquaLot);
+    }
+    this._aquaLot.visible = kind === 'cale';
+    for (const v of this._aquaVoxels) v.visible = kind !== 'cale';
   }
 
   // Invader voxel en cubes lumineux vert/magenta (pixel-art 11×8), pivote au-dessus des vagues
@@ -653,13 +682,16 @@ export class World {
               hiddenCount++;
             }
           } else {
+            const jumpBefore = d.jumpT;
             d.jumpT += dt / d.jumpDur;
-            if (d.jumpT >= 1) {
-              d.jumpT -= 1;
-              if (this.onSplash) this.onSplash(m.position.x, wh + 0.3, m.position.z);
-            }
+            // Le corps traverse vraiment la surface : une gerbe à la sortie, une plus grosse au plongeon
+            const wvx = (m.position.x - prevX) / dt, wvz = (m.position.z - prevZ) / dt;
+            if (this.onDolphin && jumpBefore < 0.12 && d.jumpT >= 0.12) this.onDolphin('out', m.position.x, wh, m.position.z, wvx, wvz);
+            if (this.onDolphin && jumpBefore < 0.9 && d.jumpT >= 0.9) this.onDolphin('in', m.position.x, wh, m.position.z, wvx, wvz);
+            if (d.jumpT >= 1) d.jumpT -= 1;
+            if (this.onDolphin && (d.jumpT < 0.14 || d.jumpT > 0.88)) this.onDolphin('swim', m.position.x, wh, m.position.z, wvx, wvz);
             const arc = Math.pow(Math.max(0, Math.sin(d.jumpT * Math.PI)), 0.8);
-            m.position.y = wh - 0.5 + arc * 2.7;
+            m.position.y = wh - 1.0 + arc * 3.3;
             m.rotation.x = -Math.cos(d.jumpT * Math.PI) * 0.75 + Math.sin(t * 2.2 + d.phase) * 0.06;
           }
           const vx = m.position.x - prevX;
@@ -801,6 +833,8 @@ export class World {
     if (!V || !V.length) return;
     const pick = V[Math.floor(Math.random() * V.length)];
     for (const v of V) v.visible = v === pick;
+    this.kraken.bodyH = pick.userData.bodyH;
+    this.kraken.bodyR = pick.userData.bodyR;
   }
 
   triggerKraken(px, pz, yaw) {
@@ -818,6 +852,19 @@ export class World {
     K.display = false;
     K.hitDone = false;
     this.krakenEvent = 'alert';
+  }
+
+  // Le Kraken est un corps solide : corps + base des tentacules. Renvoie null s'il est sous l'eau.
+  krakenBody(t, amp) {
+    const K = this.kraken;
+    if (!K || !K.mesh.visible || K.display) return null;
+    const q = K.mesh.position;
+    return q.y + (K.bodyH || 9) - 0.5 - waveHeight(q.x, q.z, t, amp) > 1.6 ? { x: q.x, z: q.z, radius: K.bodyR || 4.7 } : null;
+  }
+
+  joltKraken(dirX, dirZ, force) {
+    const K = this.kraken;
+    K.kx = dirX * 9 * force; K.kz = dirZ * 9 * force; K.jolt = 1;
   }
 
   showKrakenGameOver(px, pz, yaw) {
@@ -902,7 +949,8 @@ export class World {
       for (const zone of this.sirens) {
         const m = sirenTpl.clone(true);
         m.scale.setScalar(1.25);
-        m.position.y = 0.55;
+        m.position.y = -0.75;
+        if (zone.reef) zone.reef.visible = false; // elle a son propre rocher
         zone.mesh.add(m);
         zone.model = m;
       }
@@ -1013,6 +1061,11 @@ export class World {
         tpl.position.x -= kc.x;
         tpl.position.z -= kc.z;
         tpl.position.y -= kb2.min.y;
+        // gabarit propre à chaque Kraken, pour les chocs et les éclaboussures
+        const sz = new THREE.Vector3();
+        kb2.getSize(sz);
+        tpl.userData.bodyH = sz.y;
+        tpl.userData.bodyR = Math.min(4.7, Math.max(2.6, sz.x * 0.45 + sz.z * 0.2));
         tpl.visible = false;
         this.kraken.mesh.add(tpl);
       }
@@ -1092,13 +1145,22 @@ export class World {
   }
 
   // Points d'écume pour le shader océanique : îles et gros rochers les plus proches
+  getCalmSpots(playerPos) {
+    const near = [];
+    for (const isl of this.islands) {
+      const d2 = (isl.mesh.position.x - playerPos.x) ** 2 + (isl.mesh.position.z - playerPos.z) ** 2;
+      if (d2 < 400 * 400) near.push({ x: isl.mesh.position.x, z: isl.mesh.position.z, radius: isl.radius, d2 });
+    }
+    return near.sort((a, b) => a.d2 - b.d2).slice(0, 10);
+  }
+
   getFoamSpots(playerPos) {
     const spots = [];
     for (const isl of this.islands) {
       const dx = isl.mesh.position.x - playerPos.x;
       const dz = isl.mesh.position.z - playerPos.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 < 280 * 280) spots.push({ x: isl.mesh.position.x, z: isl.mesh.position.z, radius: isl.radius * 0.95 + 2.5, strength: 0.9, d2 });
+      if (d2 < 280 * 280) spots.push({ x: isl.mesh.position.x, z: isl.mesh.position.z, radius: isl.radius + 0.6, strength: 0.9, d2 });
     }
     for (const rock of this.rocks) {
       if (rock.radius < 2) continue;
@@ -1134,7 +1196,7 @@ export class World {
       // Îlot GLB = « île volante » à cône rocheux (14,4 u de haut) : enfoncement profond pour planter
       // la roche dans l'océan ; fallback procédural : léger enfoncement classique.
       isl.mesh.position.y = isl.isGLB
-        ? -2.8 * (isl.scaleAbs || 1)
+        ? -5.1 * (isl.scaleAbs || 1) // l'eau arrive au bord du sable, tout le rocher est immergé
         : waveHeight(isl.mesh.position.x, isl.mesh.position.z, t, amp) * 0.35 - 0.9 * (isl.scaleAbs || 1);
     }
 
@@ -1166,7 +1228,7 @@ export class World {
       siren.mesh.scale.set(s, 1, s);
       // Oscillation de chant : la sirène tangue et hoche doucement sur les vagues
       if (siren.model) {
-        siren.model.position.y = 0.55 + Math.sin(t * 1.4 + siren.phase) * 0.22;
+        siren.model.position.y = -0.75 + Math.sin(t * 1.4 + siren.phase) * 0.12;
         siren.model.rotation.z = Math.sin(t * 0.9 + siren.phase) * 0.10;
         siren.model.rotation.x = Math.sin(t * 1.25 + siren.phase * 1.7) * 0.06;
         siren.model.rotation.y = Math.sin(t * 0.5 + siren.phase) * 0.35;
@@ -1183,7 +1245,7 @@ export class World {
       }
       // Rayon vertical + notes en orbite autour de la sirène
       if (siren.beamMat) {
-        siren.beamMat.opacity = stormy ? 0.16 + Math.sin(t * 3 + siren.phase) * 0.04 : 0.09;
+        siren.beamMat.opacity = stormy ? 0.16 + Math.sin(t * 3 + siren.phase) * 0.04 : 0.035;
         siren.beamMat.color.lerpColors(SIREN_PINK, SIREN_CYAN, stormy ? (Math.sin(t * 2.2 + siren.phase) + 1) / 2 : 0.25);
       }
       for (const note of siren.notes || []) {
@@ -1268,13 +1330,31 @@ export class World {
             this.krakenEvent = 'repelled';
           } else if (dist < 13 && !K.hitDone) {
             K.hitDone = true;
-            K.active = false;
-            K.sinking = true;
-            this._krakenTimer = rand(35, 50);
+            K.linger = 1.5; // il reste dressé, bien solide, avant de replonger
+            K.lunge = 1;
             this.krakenEvent = 'hit';
+          } else if (dist > 75 && !K.hitDone) {
+            K.hitDone = true; K.linger = 0; // semé : il replonge au lieu de rester planté là
+          }
+          if (K.hitDone && K.active) {
+            K.linger -= dt;
+            if (K.linger <= 0) {
+              K.active = false;
+              K.sinking = true;
+              this._krakenTimer = rand(35, 50);
+            }
           }
         }
       }
+      // Coup de tentacule vers l'avant, puis recul et secousse quand on le percute
+      K.lunge = Math.max(0, (K.lunge || 0) - dt * 1.6);
+      K.mesh.rotation.x = Math.sin(K.lunge * Math.PI) * 0.42;
+      if (K.jolt > 0.01) {
+        K.mesh.position.x += (K.kx || 0) * K.jolt * dt;
+        K.mesh.position.z += (K.kz || 0) * K.jolt * dt;
+        K.mesh.rotation.z += Math.sin(t * 38) * 0.16 * K.jolt;
+        K.jolt *= Math.exp(-dt * 3.2);
+      } else K.jolt = 0;
       if (K.sinking) {
         K.mesh.position.y -= dt * 3;
         K.mesh.rotation.z += dt * 0.2;
