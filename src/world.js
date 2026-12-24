@@ -795,9 +795,18 @@ export class World {
     return g;
   }
 
+  // Choisit au hasard quel Kraken 3D surgit (si plusieurs modèles sont chargés)
+  _pickKrakenVariant() {
+    const V = this.kraken && this.kraken.variants;
+    if (!V || !V.length) return;
+    const pick = V[Math.floor(Math.random() * V.length)];
+    for (const v of V) v.visible = v === pick;
+  }
+
   triggerKraken(px, pz, yaw) {
     const K = this.kraken;
     if (!K || K.active || K.sinking || K.display) return;
+    this._pickKrakenVariant();
     const dirx = Math.sin(yaw), dirz = -Math.cos(yaw);
     const rx = -dirz, rz = dirx;
     const side = Math.random() < 0.5 ? -1 : 1;
@@ -869,19 +878,20 @@ export class World {
         return g.scene;
       } catch (e) { return null; }
     };
-    const [sirenTpl, islandTpl, barrelTpl, bottle1Tpl, bottle2Tpl, krakenTpl, dolphinTpl] = await Promise.all([
+    const [sirenTpl, islandTpl, barrelTpl, bottle1Tpl, bottle2Tpl, krakenTpl, dolphinTpl, kraken2Tpl] = await Promise.all([
       load('assets/models/siren.glb'),
       load('assets/models/island.glb'),
       load('assets/models/rum-barrel.glb'),
       load('assets/models/bottle_rum1.glb'),
       load('assets/models/bottle_rum2.glb'),
       load('assets/models/kraken-boss.glb'),
-      load('assets/models/dolphin.glb')
+      load('assets/models/dolphin.glb'),
+      load('assets/models/kraken2.glb')
     ]);
 
     // PBR Meshy corrigé (metalness <= 0.25, roughness >= 0.45 : vraies couleurs
     // sirène rose/turquoise, dauphin bleu-gris...) + rim-light/mouillé sur tous les décors GLB
-    [sirenTpl, islandTpl, barrelTpl, bottle1Tpl, bottle2Tpl, krakenTpl, dolphinTpl].forEach((tpl) => {
+    [sirenTpl, islandTpl, barrelTpl, bottle1Tpl, bottle2Tpl, krakenTpl, dolphinTpl, kraken2Tpl].forEach((tpl) => {
       if (!tpl) return;
       fixGLBPBRMaterials(tpl);
       enhanceMaterials(tpl);
@@ -986,22 +996,28 @@ export class World {
       }
     }
 
-    // Kraken 3D : remplace le procédural, normalisé (hauteur max 9, base à Y=0)
-    if (krakenTpl && this.kraken) {
-      const kb = new THREE.Box3().setFromObject(krakenTpl);
-      const ks = new THREE.Vector3();
-      kb.getSize(ks);
-      const kScale = 9 / Math.max(ks.x, ks.y, ks.z);
-      krakenTpl.scale.setScalar(kScale);
-      krakenTpl.updateMatrixWorld(true);
-      const kb2 = new THREE.Box3().setFromObject(krakenTpl);
-      const kc = new THREE.Vector3();
-      kb2.getCenter(kc);
-      krakenTpl.position.x -= kc.x;
-      krakenTpl.position.z -= kc.z;
-      krakenTpl.position.y -= kb2.min.y;
+    // Kraken 3D : deux variantes (kraken-boss.glb + kraken2.glb), normalisées
+    // (hauteur max 9, base à Y=0). À chaque attaque, l'une des deux est tirée au sort.
+    const krakenModels = [krakenTpl, kraken2Tpl].filter(Boolean);
+    if (krakenModels.length && this.kraken) {
       this.kraken.mesh.clear();
-      this.kraken.mesh.add(krakenTpl);
+      for (const tpl of krakenModels) {
+        const kb = new THREE.Box3().setFromObject(tpl);
+        const ks = new THREE.Vector3();
+        kb.getSize(ks);
+        tpl.scale.setScalar(9 / Math.max(ks.x, ks.y, ks.z));
+        tpl.updateMatrixWorld(true);
+        const kb2 = new THREE.Box3().setFromObject(tpl);
+        const kc = new THREE.Vector3();
+        kb2.getCenter(kc);
+        tpl.position.x -= kc.x;
+        tpl.position.z -= kc.z;
+        tpl.position.y -= kb2.min.y;
+        tpl.visible = false;
+        this.kraken.mesh.add(tpl);
+      }
+      this.kraken.variants = krakenModels;
+      this._pickKrakenVariant();
       this.kraken.tentacles = [];
       this.kraken.eyeMats = [];
     }
